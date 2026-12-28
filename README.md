@@ -1,6 +1,8 @@
 ![Praxis banner: Your task and project manager in Markdown](docs/images/praxis-banner.png)
 
-# See everything you’ve planned, without leaving your notes
+# Praxis
+
+**See everything you’ve planned, without leaving your notes.**
 
 Praxis is a task and project manager for Obsidian. Write tasks in plain words in any note, then see them on a calendar, a timeline, project cards and lists. Each task stays a line of text in your own notes.
 
