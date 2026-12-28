@@ -1815,7 +1815,7 @@ export class CalendarView extends ItemView {
       d.preview.style.top = `${(start / 60) * this.hourHeight}px`;
       d.preview.style.height = `${this.hourHeight}px`;
       d.preview.setText(`${showTime(start)}–${showTime((start + 60) % 1440)}`);
-      chip.style.transform = "";
+      chip.style.removeProperty("transform");
       return;
     }
     this.highlight(null);

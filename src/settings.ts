@@ -795,7 +795,7 @@ export class PraxisSettingTab extends PluginSettingTab {
       .setDesc("Pick a date; finished tasks from before it are listed for you to review, then deleted. Backed up first.")
       .addButton((b) => b.setButtonText("Choose…").onClick(() => this.plugin.cleanupTasks()));
 
-    new Setting(containerEl).setName("Migrate to Praxis").setHeading();
+    new Setting(containerEl).setName("Migrate").setHeading();
     new Setting(containerEl)
       .setName("From Integrated Task Manager")
       .setDesc("Merge its project notes into Praxis projects. You review every change first.")
@@ -814,7 +814,7 @@ export class PraxisSettingTab extends PluginSettingTab {
         }),
       );
 
-    new Setting(containerEl).setName("Leave Praxis").setHeading();
+    new Setting(containerEl).setName("Move back").setHeading();
     new Setting(containerEl)
       .setName("Back to Tasks")
       .setDesc("Write task lines in the Tasks plugin's format (📅 ⏳ 🛫 🔁 ⏫). You review every change first.")

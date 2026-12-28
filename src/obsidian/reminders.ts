@@ -266,9 +266,9 @@ export class ReminderService {
   /* ---------- Device-only state ---------- */
 
   load(): QueueState {
-    const app = this.host.app as App & { loadLocalStorage?: (k: string) => unknown };
+    const app = this.host.app;
     try {
-      const raw: unknown = app.loadLocalStorage ? app.loadLocalStorage(STORE) : JSON.parse(window.localStorage.getItem(`${STORE}:${app.vault.getName?.() ?? ""}`) ?? "null");
+      const raw: unknown = app.loadLocalStorage(STORE);
       return raw ? readQueueState(typeof raw === "string" ? JSON.parse(raw) : raw) : emptyQueueState();
     } catch {
       return emptyQueueState();
@@ -276,10 +276,9 @@ export class ReminderService {
   }
 
   save(state: QueueState): void {
-    const app = this.host.app as App & { saveLocalStorage?: (k: string, v: unknown) => void };
+    const app = this.host.app;
     try {
-      if (app.saveLocalStorage) app.saveLocalStorage(STORE, state);
-      else window.localStorage.setItem(`${STORE}:${app.vault.getName?.() ?? ""}`, JSON.stringify(state));
+      app.saveLocalStorage(STORE, state);
     } catch {
       // Storage full or unavailable: reminders still fire, they may just fire again after a restart.
     }
@@ -303,11 +302,10 @@ export class ReminderService {
   }
 
   private local(key: string, value?: string | number): unknown {
-    const app = this.host.app as App & { loadLocalStorage?: (k: string) => unknown; saveLocalStorage?: (k: string, v: unknown) => void };
+    const app = this.host.app;
     try {
-      if (value === undefined) return app.loadLocalStorage ? app.loadLocalStorage(key) : window.localStorage.getItem(key);
-      if (app.saveLocalStorage) app.saveLocalStorage(key, value);
-      else window.localStorage.setItem(key, String(value));
+      if (value === undefined) return app.loadLocalStorage(key);
+      app.saveLocalStorage(key, value);
     } catch {
       // No storage: this device just won't remember; worst case it writes once more.
     }
@@ -380,14 +378,13 @@ export class ReminderService {
 
   /** This device's id, kept in its own storage (0.8.7), so one device writes the note. */
   deviceId(): string {
-    const app = this.host.app as App & { loadLocalStorage?: (k: string) => unknown; saveLocalStorage?: (k: string, v: unknown) => void };
+    const app = this.host.app;
     const key = "praxis-device";
     try {
-      const have: unknown = app.loadLocalStorage ? app.loadLocalStorage(key) : window.localStorage.getItem(key);
+      const have: unknown = app.loadLocalStorage(key);
       if (typeof have === "string" && have) return have;
       const id = `d-${Math.random().toString(36).slice(2, 12)}`;
-      if (app.saveLocalStorage) app.saveLocalStorage(key, id);
-      else window.localStorage.setItem(key, id);
+      app.saveLocalStorage(key, id);
       return id;
     } catch {
       return "d-unknown";

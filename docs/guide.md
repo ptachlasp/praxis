@@ -437,7 +437,7 @@ sort by time
 
 ## Coming from the Tasks plugin
 
-The settings have *Migrate to Praxis*, which converts your notes and shows you every change first. *Back to Tasks* goes the other way.
+The settings have *Migrate*, which converts your notes and shows you every change first. *Back to Tasks* goes the other way.
 
 | Tasks plugin | Praxis |
 | --- | --- |

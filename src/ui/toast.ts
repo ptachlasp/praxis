@@ -84,7 +84,7 @@ export class Toast {
 
   private restoreFabs(): void {
     for (const fab of this.moved) {
-      fab.style.transform = "";
+      fab.style.removeProperty("transform");
       fab.removeClass("is-lifted");
     }
     this.moved = [];

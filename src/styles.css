@@ -3864,7 +3864,7 @@ body.is-phone .praxis-quick-foot {
   --praxis-side-width: clamp(190px, 26%, calc(320px + 2 * var(--size-4-4)));
   display: grid;
   grid-template-columns: 0 minmax(0, 1fr) 0;
-  column-gap: 0;
+  gap: 0;
   align-items: start;
   width: 100%;
   box-sizing: border-box;
@@ -4986,8 +4986,7 @@ mark.praxis-search-hit {
 .praxis-editor-rows > .praxis-field {
   display: grid;
   grid-template-columns: 96px minmax(0, 1fr);
-  column-gap: 8px;
-  row-gap: 4px;
+  gap: 4px 8px;
   align-items: center;
   padding: 7px 0;
 }
@@ -5184,7 +5183,7 @@ body.is-phone .praxis-cleanup-row {
   display: grid;
   grid-template-columns: auto minmax(0, 7.5em) auto;
   align-items: center;
-  column-gap: 6px;
+  gap: 0 6px;
 }
 
 .praxis-guide-slot[data-slot="repeat"] {
@@ -6214,7 +6213,7 @@ button.praxis-cal-more:hover {
   grid-template-columns: 22px minmax(0, 1fr) minmax(0, 0.8fr) auto;
   grid-template-areas: "num title when tools" ". hint hint hint";
   align-items: center;
-  column-gap: var(--size-2-2);
+  gap: 0 var(--size-2-2);
   padding: var(--size-2-2) var(--size-2-3);
 }
 .praxis-steps-row + .praxis-steps-row {
@@ -6315,7 +6314,7 @@ dl.praxis-quick-details.is-hidden,
 .praxis-quick-detail.is-editable,
 .praxis-quick-detail.is-editing {
   grid-template-columns: 96px minmax(0, 1fr) auto;
-  column-gap: 0;
+  gap: 0;
 }
 
 /* The value's text lines up with other rows; its hover shade reaches a little to the left. */
@@ -8224,7 +8223,7 @@ input.praxis-cal-check.task-list-item-checkbox {
 
 .praxis-phone-month.has-titles.is-endless,
 .praxis-phone-month-head {
-  column-gap: 0;
+  gap: 0;
 }
 
 .praxis-phone-month.has-titles button.praxis-phone-day.praxis-phone-day {
