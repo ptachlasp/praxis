@@ -100,15 +100,19 @@ For every date word, task detail and query, see the [Praxis task and query guide
 
 ## Install
 
-Praxis isn't in Obsidian's own plugin list yet. To install it by hand:
-
-1. Download `praxis-0.9.4.zip` from the [latest release](https://github.com/ptachlasp/praxis/releases/latest).
-2. Unzip it into your vault's `.obsidian/plugins` folder, so that you have `.obsidian/plugins/praxis/main.js`. The `.obsidian` folder is hidden on most computers.
-3. Restart Obsidian, then turn Praxis on under Settings → Community plugins.
+1. In Obsidian, open Settings → Community plugins. If you haven't used community plugins before, turn them on there.
+2. Press **Browse** and search for **Praxis**.
+3. Press **Install**, then **Enable**.
 
 Praxis needs Obsidian 1.13 or later, and works on computers, phones and tablets.
 
 Then open Settings → Praxis → General and press **Add sample pages**. You get a sample project, a note with a few tasks and a page of queries, in a folder of their own. Nothing you already have is changed. Delete the folder when you've finished with it.
+
+### Install it by hand
+
+1. Download `praxis-0.9.4.zip` from the [latest release](https://github.com/ptachlasp/praxis/releases/latest).
+2. Unzip it into your vault's `.obsidian/plugins` folder, so that you have `.obsidian/plugins/praxis/main.js`. The `.obsidian` folder is hidden on most computers.
+3. Restart Obsidian, then turn Praxis on under Settings → Community plugins.
 
 ## Settings worth knowing
 
