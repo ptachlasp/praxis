@@ -125,7 +125,7 @@ export class ListsView extends ItemView {
     const query = parseQuery(`${base}\n${userQuery}`, ctx);
     const result = runQuery(query, host.model.tasks, ctx);
     const empty =
-      this.tab === "today" ? "Nothing scheduled or due today." : this.tab === "overdue" ? "Nothing overdue." : `Nothing in the next ${days} days.`;
+      this.tab === "today" ? "Nothing scheduled or due today." : this.tab === "overdue" ? "Nothing overdue." : `Nothing in the next ${days === 1 ? "day" : `${days} days`}.`;
     const hint = result.shown || !userQuery.trim() ? undefined : emptyResultHint(`${base}\n${userQuery}`, host.model.tasks, ctx);
     // Today: how much of the day is done (tasks happening today, matching the filter; cancelled ones aside).
     if (this.tab === "today") {

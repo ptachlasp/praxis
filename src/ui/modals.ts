@@ -78,7 +78,7 @@ export class ReportModal extends Modal {
     this.setTitle("How Praxis reads your tasks");
     contentEl.addClass("praxis-modal");
     contentEl.createEl("p", {
-      text: `Read ${report.tasks} tasks in ${report.files} notes. Nothing was changed.` +
+      text: `Read ${report.tasks} task${report.tasks === 1 ? "" : "s"} in ${report.files} note${report.files === 1 ? "" : "s"}. Nothing was changed.` +
         (this.excludedFiles
           ? ` ${this.excludedFiles} ${this.excludedFiles === 1 ? "note was" : "notes were"} skipped because of the excluded tag.`
           : "") +

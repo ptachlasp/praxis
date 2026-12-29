@@ -241,7 +241,7 @@ export function planItmMigration(
         const c = change(path);
         c.text = out.join(text.includes("\r\n") ? "\r\n" : "\n");
         c.lines = [...(c.lines ?? []), ...pairs];
-        c.summary.push(`${pairs.length} task${pairs.length === 1 ? "" : "s"}' ~[[move-to]] link now points to the project`);
+        c.summary.push(pairs.length === 1 ? "1 task's ~[[move-to]] link now points to the project" : `${pairs.length} tasks' ~[[move-to]] links now point to the project`);
       }
     }
   }

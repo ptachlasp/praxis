@@ -311,7 +311,7 @@ export class MigrateModal extends Modal {
           }),
         )
         .addButton((b) => b.setButtonText("Close").setCta().onClick(() => this.close()));
-      new Notice(`Praxis: migration done (${r.changed} notes changed).`);
+      new Notice(`Praxis: migration done (${r.changed} note${r.changed === 1 ? "" : "s"} changed).`);
     } catch (e) {
       console.error("Praxis migration failed", e);
       new Notice("Praxis: the migration stopped with an error. Use Undo the last change in Settings → Praxis → Maintenance to restore.");

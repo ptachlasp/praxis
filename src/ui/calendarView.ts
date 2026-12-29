@@ -1090,7 +1090,7 @@ export class CalendarView extends ItemView {
       any = true;
       this.renderDayCard(list, date, groups, host, year, today);
     }
-    if (!any) list.createDiv({ cls: "praxis-empty", text: `Nothing in the next ${days.length} days.` });
+    if (!any) list.createDiv({ cls: "praxis-empty", text: `Nothing in the next ${days.length === 1 ? "day" : `${days.length} days`}.` });
   }
 
   /** Phones: overdue tasks (matching the filter), folded behind a "Show N overdue" button while today is in view. */
