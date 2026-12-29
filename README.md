@@ -134,6 +134,10 @@ It goes online for one thing only: if you paste the web address of an image in t
 
 Praxis changes your notes when you add, edit or tick a task, change a project, or bring in tasks from the phone app. When you leave a task line you've just typed, it also writes the date out its own way (you can undo that, or switch it off). Clearing up old tasks and migrating show you every change first, and keep a backup.
 
+## Support Praxis
+
+Praxis is free. If it helps you, you can [buy me a coffee on Ko-fi](https://ko-fi.com/ptachlasp).
+
 ## Building it yourself
 
 See [Developing Praxis](docs/developing.md).
