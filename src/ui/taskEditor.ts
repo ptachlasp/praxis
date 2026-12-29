@@ -726,7 +726,8 @@ export class TaskEditorModal extends Modal {
     });
     // Sit just above the Postpone button.
     const b = this.postponeButton;
-    if (b) this.picker.el.style.left = `${Math.max(0, b.offsetLeft)}px`;
+    // On a phone it fills the window's width instead (see .praxis-date-popover).
+    if (b && !Platform.isPhone) this.picker.el.style.left = `${Math.max(0, b.offsetLeft)}px`;
     return this.picker;
   }
 

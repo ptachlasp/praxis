@@ -84,7 +84,8 @@ export class NewProjectModal extends Modal {
     const swatch = colour.controlEl.createSpan({ cls: "praxis-swatch" });
     const show = (v?: string) => {
       const css = colourValue(v);
-      swatch.style.background = css ?? "transparent";
+      if (css) swatch.style.background = css;
+      else swatch.style.removeProperty("background");
       swatch.toggleClass("is-empty", !css);
       this.redrawStamps?.();
     };

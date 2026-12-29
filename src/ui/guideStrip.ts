@@ -58,38 +58,38 @@ export class GuideStrip {
     this.values = guideStart(trigger);
     if (trigger.kind === "remind") {
       this.el = this.remindList(doc);
-      this.resultEl = doc.createElement("span");
+      this.resultEl = createSpan();
       return;
     }
-    this.el = doc.createElement("div");
+    this.el = createDiv();
     this.el.className = `praxis-guide is-${trigger.kind}`;
     this.el.setAttribute("role", "group");
     this.el.setAttribute("aria-label", trigger.kind === "span" ? "Span: from and to" : "Repeat: from, until and time");
-    const head = doc.createElement("span");
+    const head = createSpan();
     head.className = "praxis-guide-head";
     head.textContent = trigger.kind === "span" ? "Span" : trigger.repeat ?? "Repeat";
     this.el.append(head);
     for (const s of guideSlots(trigger)) {
-      const wrap = doc.createElement("label");
+      const wrap = createEl("label");
       wrap.className = "praxis-guide-slot";
       wrap.dataset.slot = s.slot;
-      const name = doc.createElement("span");
+      const name = createSpan();
       name.className = "praxis-guide-label";
       name.textContent = s.label;
-      const input = doc.createElement("input");
+      const input = createEl("input");
       input.type = "text";
       input.className = "praxis-guide-input";
       input.placeholder = s.placeholder;
       input.spellcheck = false;
       input.value = this.values[s.slot] ?? "";
       input.setAttribute("aria-label", s.optional ? `${s.label} (optional)` : s.label);
-      const note = doc.createElement("span");
+      const note = createSpan();
       note.className = "praxis-guide-note";
       wrap.append(name, input);
       // 0.8.14: a day picker on the day boxes and a time picker on "at".
       const kind = s.slot === "at" ? "time" : s.slot === "from" || s.slot === "until" || s.slot === "to" || s.slot === "on" ? "date" : undefined;
       if (kind) {
-        const btn = doc.createElement("button");
+        const btn = createEl("button");
         btn.type = "button";
         btn.className = "praxis-guide-pick";
         btn.appendChild(drawIcon(doc, kind === "time" ? "clock" : "calendar"));
@@ -109,15 +109,15 @@ export class GuideStrip {
       });
       input.addEventListener("keydown", (e) => this.keydown(e, input));
     }
-    this.resultEl = doc.createElement("span");
+    this.resultEl = createSpan();
     this.resultEl.className = "praxis-guide-result";
-    const done = doc.createElement("button");
+    const done = createEl("button");
     done.type = "button";
     done.className = "praxis-guide-done";
     done.textContent = "Done";
     done.addEventListener("mousedown", (e) => e.preventDefault());
     done.addEventListener("click", () => this.finish());
-    const keys = doc.createElement("span");
+    const keys = createSpan();
     keys.className = "praxis-guide-keys";
     keys.textContent = "Tab: next · Enter: done · Esc: close";
     this.el.append(this.resultEl, done, keys);
@@ -134,29 +134,29 @@ export class GuideStrip {
    * picks, Escape closes. No key hints in the list itself (0.8.15).
    */
   private remindList(doc: Document): HTMLElement {
-    const el = doc.createElement("div");
+    const el = createDiv();
     el.className = "praxis-guide is-remind praxis-remind-menu";
     el.setAttribute("role", "listbox");
     el.setAttribute("aria-label", "Remind me");
     el.tabIndex = -1;
-    const head = doc.createElement("div");
+    const head = createDiv();
     head.className = "praxis-remind-head";
     head.textContent = "Remind me";
     el.append(head);
     const now = momentOf(this.opts.now ? this.opts.now() : new Date());
     const options = remindOptions(this.trigger.task ?? {}, now, this.opts.remindTime?.() ?? "09:00");
     const add = (label: string, when: string, insert: string | null) => {
-      const row = doc.createElement("div");
+      const row = createDiv();
       row.className = `praxis-remind-option${insert === null ? " is-other" : insert === "pick" ? " is-pick" : ""}`;
       row.setAttribute("role", "option");
-      const l = doc.createElement("span");
+      const l = createSpan();
       l.className = "praxis-remind-label";
       l.textContent = label;
-      const w = doc.createElement("span");
+      const w = createSpan();
       w.className = "praxis-remind-when";
       w.textContent = when;
       // Each row leads with an icon (0.8.15): a clock for a ready-made time, a calendar for the picker.
-      const icon = doc.createElement("span");
+      const icon = createSpan();
       icon.className = "praxis-remind-icon";
       if (insert !== null) icon.append(drawIcon(doc, insert === "pick" ? "calendar" : "clock"));
       row.append(icon, l, w);

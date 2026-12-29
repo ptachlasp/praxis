@@ -465,6 +465,7 @@ export class ProjectsView extends ItemView {
       const marks = progressMarks(done, total);
       if (marks) {
         bar.addClass("is-marks");
+        bar.toggleClass("is-many", marks.length > 20);
         for (const on of marks) bar.createSpan({ cls: on ? "is-on" : "" });
       } else bar.createDiv({ cls: "praxis-progress-fill" }).style.width = `${Math.round((done / total) * 100)}%`;
       facts.createSpan({ cls: "praxis-progress-text", text: `${done} of ${total} done` });

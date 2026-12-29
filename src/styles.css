@@ -534,7 +534,6 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
 
 .praxis-task-title.is-editable:hover {
   text-decoration: underline;
-  text-decoration-color: var(--text-faint);
   text-underline-offset: 2px;
 }
 
@@ -679,13 +678,19 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
 
 /* ───────────── Phase 4: calendar ───────────── */
 
+/* Praxis's views fill their tab: Obsidian and themes pad tabs, so this has to outweigh them. */
+.praxis-view.praxis-calendar.praxis-calendar,
+.praxis-view.praxis-timeline.praxis-timeline,
+.praxis-view.praxis-projects-view.praxis-projects-view {
+  padding: 0;
+}
+
 .praxis-calendar {
   --praxis-event-colour: var(--interactive-accent);
   --praxis-gutter: 52px;
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
 }
 
 .praxis-calendar.is-dragging {
@@ -916,8 +921,8 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
 
 /* A task being dragged to another time takes the whole column, whatever it shared before. */
 .praxis-cal-event.is-lifted {
-  left: 2px !important;
-  width: calc(100% - 4px) !important;
+  left: 2px;
+  width: calc(100% - 4px);
 }
 
 .praxis-probe {
@@ -1052,9 +1057,12 @@ input.praxis-cal-check.task-list-item-checkbox {
   pointer-events: none;
 }
 
+.is-being-dragged.is-being-dragged.is-being-dragged {
+  z-index: 5;
+}
+
 .is-being-dragged {
   opacity: 0.85;
-  z-index: 5 !important;
   box-shadow: var(--shadow-l);
   cursor: grabbing;
 }
@@ -1326,7 +1334,6 @@ button.praxis-fab {
   display: flex;
   flex-direction: column;
   height: 100%;
-  padding: 0 !important;
 }
 
 .praxis-timeline.is-dragging {
@@ -1528,8 +1535,13 @@ button.praxis-fab {
 
 .praxis-timeline.is-reordering,
 .praxis-timeline.is-reordering * {
-  cursor: grabbing !important;
   user-select: none;
+}
+
+/* Whatever is under the pointer, the hand stays closed. */
+body .praxis-timeline.praxis-timeline.is-reordering.is-reordering,
+body .praxis-timeline.praxis-timeline.is-reordering.is-reordering * {
+  cursor: grabbing;
 }
 
 .praxis-tl-row.is-being-dragged {
@@ -2244,7 +2256,6 @@ button.praxis-tl-pick.is-open {
 .praxis-migrate-before {
   color: var(--text-muted);
   text-decoration: line-through;
-  text-decoration-color: color-mix(in srgb, var(--text-error) 60%, transparent);
 }
 
 .praxis-migrate-before::before {
@@ -2492,7 +2503,7 @@ button.praxis-tl-pick.is-open {
 }
 
 .praxis-swatch.is-empty {
-  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--background-modifier-border) 3px 4px) !important;
+  background: repeating-linear-gradient(45deg, transparent 0 3px, var(--background-modifier-border) 3px 4px);
 }
 
 .praxis-colour-hex {
@@ -4145,7 +4156,7 @@ button.praxis-mini-day.has-tasks::after {
   color: var(--text-accent);
 }
 
-.praxis-task-list > li.praxis-task:has(> .praxis-task-note) {
+.praxis-task-list > li.praxis-task.has-open-note {
   flex-wrap: wrap;
 }
 
@@ -4362,7 +4373,7 @@ button.praxis-week-strip-day.is-selected {
 }
 
 /* The strip already names the day, so the day view's own heading goes. */
-.is-phone .praxis-cal-body.is-day:has(> .praxis-week-strip) .praxis-cal-head {
+.is-phone .praxis-cal-body.is-day.has-week-strip .praxis-cal-head {
   display: none;
 }
 
@@ -5262,7 +5273,6 @@ body.is-phone .praxis-guide-keys {
 /* The project list fills its tab edge to edge, like the calendar and timeline (Obsidian pads tabs). */
 .praxis-projects-view {
   height: 100%;
-  padding: 0 !important;
 }
 
 /* Priority: None → Low → Medium → High, each with rising bars. */
@@ -5341,7 +5351,7 @@ button.praxis-segment.is-p3 .praxis-priority-bars > span.is-on { background: col
 }
 
 body.is-phone .praxis-date-popover {
-  left: 8px !important;
+  left: 8px;
   right: 8px;
   width: auto;
 }
@@ -7259,51 +7269,6 @@ body.is-phone .praxis-remind-option {
   min-height: 48px;
 }
 
-/* ───── Settings tabs: still tabs (navigation), in the same shapes ───── */
-
-.praxis-settings-tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  margin-bottom: 16px;
-  padding-bottom: 6px;
-  border-bottom: 1px solid var(--background-modifier-border);
-}
-
-button.praxis-settings-tab {
-  position: relative;
-  height: var(--praxis-ctl-h);
-  padding: 0 12px;
-  border: none;
-  border-radius: var(--praxis-ctl-radius);
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-muted);
-  font-size: var(--font-ui-small);
-}
-
-button.praxis-settings-tab:hover {
-  color: var(--text-normal);
-  background: var(--background-modifier-hover);
-}
-
-button.praxis-settings-tab.is-active {
-  color: var(--text-normal);
-  font-weight: var(--font-semibold);
-  background: var(--background-modifier-active-hover, var(--background-modifier-hover));
-}
-
-button.praxis-settings-tab.is-active::after {
-  content: "";
-  position: absolute;
-  left: 12px;
-  right: 12px;
-  bottom: -7px;
-  height: 2px;
-  border-radius: 2px;
-  background: var(--interactive-accent);
-}
-
 /* ───── Keyboard focus, everywhere ───── */
 
 .praxis-view button:focus-visible,
@@ -7511,7 +7476,7 @@ button.praxis-cal-more,
   width: 1px;
   height: 1px;
   overflow: hidden;
-  clip-path: inset(50%);
+  opacity: 0;
 }
 
 .praxis-priority.is-p1 .praxis-priority-bars > span.is-on { background: var(--color-red); }
@@ -7768,7 +7733,7 @@ button.praxis-task-more {
     white-space: nowrap;
   }
   /* With no project line to sit on, they go after the title rather than leave an empty line. */
-  body:not(.is-mobile) .praxis-cal-body.is-agenda:not(.is-details-shown) .praxis-task-body:has(> .is-details-only) {
+  body:not(.is-mobile) .praxis-cal-body.is-agenda:not(.is-details-shown) .praxis-task-body.has-details-only {
     display: flex;
     align-items: baseline;
     gap: 10px;
@@ -8401,18 +8366,6 @@ button.praxis-tl-undated-toggle {
   align-self: stretch;
 }
 
-/* The band; round it, a rim of ground hides the day columns between the rows. */
-.praxis-tl-track::before {
-  content: "";
-  position: absolute;
-  inset: 3px 0;
-  border-radius: var(--praxis-r-row);
-  background: var(--praxis-band);
-  box-shadow: 0 0 0 12px var(--praxis-ground);
-  clip-path: inset(-3px 0);
-  pointer-events: none;
-}
-
 /* The band already says which row is whose; the project's spread of dates no longer tints it. */
 .praxis-tl-extent {
   background: none;
@@ -8601,7 +8554,7 @@ button.praxis-project-status {
   border-radius: 0;
 }
 
-.praxis-progress-bar.is-marks:has(> span:nth-child(21)) {
+.praxis-progress-bar.is-marks.is-many {
   gap: 2px;
 }
 
@@ -8623,8 +8576,9 @@ button.praxis-project-status {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .praxis-task-details {
-    transition: none !important;
+  .praxis-task-details,
+  body:not(.is-mobile) .praxis-cal-body.is-agenda:not(.is-details-shown) .praxis-task-details {
+    transition: none;
   }
 }
 
@@ -8738,7 +8692,6 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
   background: var(--praxis-bright);
 }
 
-.praxis-tl-track::before,
 .praxis-tl-label::before {
   display: none;
 }
@@ -9044,7 +8997,7 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
   display: none;
 }
 
-.is-phone .praxis-toolbar:has(> .is-phone-bar) {
+.is-phone .praxis-toolbar.has-phone-bar {
   padding-block: 0;
 }
 

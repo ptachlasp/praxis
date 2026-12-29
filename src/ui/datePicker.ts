@@ -67,7 +67,7 @@ export class DatePicker {
     this.focusDate = start;
     this.chosen = this.mode === "datetime" ? start : undefined;
     const doc = parent.ownerDocument;
-    this.el = doc.createElement("div");
+    this.el = createDiv();
     this.el.className = `${opts.inline ? "praxis-date-inline" : "praxis-date-popover"} praxis-mini-month is-${this.mode}`;
     this.el.setAttribute("role", opts.inline ? "group" : "dialog");
     this.el.setAttribute("aria-label", this.mode === "time" ? "Pick a time" : this.mode === "datetime" ? "Pick a day and time" : "Pick a date");
@@ -186,7 +186,7 @@ export class DatePicker {
   }
 
   private make<K extends keyof HTMLElementTagNameMap>(parent: HTMLElement, tag: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
-    const el = parent.ownerDocument.createElement(tag);
+    const el = createEl(tag);
     el.className = cls;
     if (text !== undefined) el.textContent = text;
     parent.appendChild(el);

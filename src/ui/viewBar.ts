@@ -300,7 +300,9 @@ export function addViewOptions(menu: Menu, plugin: PraxisPlugin, leaf: Workspace
 function renderPhoneBar(bar: HTMLElement, plugin: PraxisPlugin, leaf: WorkspaceLeaf, o: ViewBarOptions): void {
   const view = bar.closest<HTMLElement>(".view-content")?.parentElement ?? null;
   const header = headerSlot(view);
+  bar.removeClass("has-phone-bar");
   const row = (header ?? bar).createDiv({ cls: "praxis-viewbar is-phone-bar" });
+  row.parentElement?.addClass("has-phone-bar");
   const left = row.createDiv({ cls: "praxis-viewbar-left" });
   o.left(left);
   const today = left.querySelector<HTMLButtonElement>('button[aria-label="Go to today"]');
@@ -345,6 +347,7 @@ function renderPhoneBar(bar: HTMLElement, plugin: PraxisPlugin, leaf: WorkspaceL
     if (!header.isConnected || header.clientWidth === 0) return true;
     if (!overflows(row) && !overflows(row.querySelector(".praxis-cal-title"))) return true;
     bar.prepend(row);
+    bar.addClass("has-phone-bar");
     header.remove();
     view?.removeClass("has-praxis-header");
     return false;
@@ -366,8 +369,7 @@ function headerSlot(view: HTMLElement | null): HTMLElement | null {
   view?.removeClass("has-praxis-header");
   if (!view || !header || !title?.parentElement || getComputedStyle(header).display === "none") return null;
   view.addClass("has-praxis-header");
-  const slot = header.ownerDocument.createElement("div");
-  slot.className = "praxis-toolbar praxis-header-bar";
+  const slot = createDiv({ cls: "praxis-toolbar praxis-header-bar" });
   title.parentElement.insertBefore(slot, title);
   return slot;
 }

@@ -95,7 +95,7 @@ function confirmModal(app: import("obsidian").App, title: string, body: string, 
         new Setting(this.contentEl)
           .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
           .addButton((b) =>
-            (warning ? b.setButtonText(yes).setWarning() : b.setButtonText(yes).setCta())
+            (warning ? b.setButtonText(yes).setDestructive().setCta() : b.setButtonText(yes).setCta())
               .onClick(() => {
                 answered = true;
                 this.close();
@@ -134,7 +134,6 @@ export default class PraxisPlugin extends Plugin {
     await this.loadSettings();
     this.applyLocale();
     setRemindDefaultTime(this.settings.remindTime);
-    this.addSettingTab(new PraxisSettingTab(this.app, this));
 
     this.index = new PraxisIndex(this.app, () => this.settings);
     // The project template isn't a project, and its tasks aren't real tasks. Nor are other templates'.
@@ -157,6 +156,8 @@ export default class PraxisPlugin extends Plugin {
     // The phone app's inbox (0.8.6): brought in once the index is ready, and whenever files arrive.
     this.phoneInbox = new PhoneInbox(this);
     this.register(() => this.phoneInbox.stop());
+    // Obsidian reads the settings straight away for its search, so what they mention comes first.
+    this.addSettingTab(new PraxisSettingTab(this.app, this));
     const inboxFile = (f: { path: string }) => {
       if (PhoneInbox.holds(f.path)) this.phoneInbox.soon();
       // A home-screen list added, changed or removed in the app: run its query.

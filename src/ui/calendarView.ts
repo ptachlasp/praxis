@@ -1532,6 +1532,7 @@ export class CalendarView extends ItemView {
   private renderWeekStrip(body: HTMLElement): void {
     const week = rangeFor("week", this.anchor);
     const today = todayISO();
+    body.addClass("has-week-strip");
     const strip = body.createDiv({ cls: "praxis-week-strip" });
     week.days.forEach((date) => {
       const b = strip.createEl("button", { cls: "praxis-week-strip-day", attr: { "data-date": date, "aria-label": humanDate(date, Number(today.slice(0, 4))) } });
@@ -1762,6 +1763,9 @@ export class CalendarView extends ItemView {
     const length = e.end! - e.start!;
     const start = Math.max(0, Math.min(24 * 60 - length, snap(this.minutesAt(col.el, ev.clientY) - (d.grab ?? 0))));
     block.style.top = `${(start / 60) * this.hourHeight}px`;
+    // Its own place in the column gives way to the whole width (see .is-lifted).
+    block.style.removeProperty("left");
+    block.style.removeProperty("width");
     block.addClass("is-lifted");
     d.target = { date: col.date, minutes: start };
     this.setTimeLabel(block, start, start + length);

@@ -325,12 +325,14 @@ export function renderTask(
       const open = li.querySelector(":scope > .praxis-task-note");
       if (open) {
         open.remove();
+        li.removeClass("has-open-note");
         icon.removeClass("is-open");
         return;
       }
       const el = li.createDiv({ cls: "praxis-task-note" });
       for (const line of note.split("\n")) el.createDiv({ text: line });
       icon.addClass("is-open");
+      li.addClass("has-open-note");
     };
     icon.addEventListener("mousedown", (e) => e.stopPropagation());
     icon.addEventListener("click", toggleNote);
@@ -460,7 +462,10 @@ export function renderTask(
   else details.remove();
   li.toggleClass("has-meta", !!meta.childElementCount);
   if (!meta.childElementCount) meta.remove();
-  else if (meta.childElementCount === 1 && meta.firstElementChild === details) meta.addClass("is-details-only");
+  else if (meta.childElementCount === 1 && meta.firstElementChild === details) {
+    meta.addClass("is-details-only");
+    body.addClass("has-details-only");
+  }
   if (!side.childElementCount) side.remove();
   // Phones and tablets: the task's menu (Postpone, Edit, Delete…) from a tap, as there's no hover
   // and a long press is easy to miss (0.7.10).

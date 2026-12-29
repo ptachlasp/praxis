@@ -298,7 +298,7 @@ export class QuickAddModal extends Modal {
       const key = keyOf(r);
       let el = this.rowsByKey.get(key);
       if (!el) {
-        el = this.dl.ownerDocument.createElement("div");
+        el = createDiv();
         this.rowsByKey.set(key, el);
       }
       if (el === cursor) cursor = cursor.nextElementSibling;

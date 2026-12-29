@@ -96,7 +96,7 @@ export function segmented(track: HTMLElement, opts: { full?: boolean; label?: st
   if (opts.full) track.classList.add("is-full");
   if (opts.label && !track.getAttribute("aria-label")) track.setAttribute("aria-label", opts.label);
   if (!track.querySelector(`:scope > .${THUMB}`)) {
-    const thumb = track.ownerDocument.createElement("span");
+    const thumb = createSpan();
     thumb.className = THUMB;
     thumb.setAttribute("aria-hidden", "true");
     track.prepend(thumb);
@@ -197,11 +197,11 @@ export function chip(b: HTMLElement, tone: Tone = "accent", opts: { dot?: boolea
   b.style.setProperty("--praxis-chip-colour", toneColour(tone));
   if (b.querySelector(":scope > .praxis-chip-mark")) return b;
   const doc = b.ownerDocument;
-  const mark = doc.createElement("span");
+  const mark = createSpan();
   mark.className = "praxis-chip-mark";
   mark.setAttribute("aria-hidden", "true");
   if (opts.dot !== false) {
-    const dot = doc.createElement("span");
+    const dot = createSpan();
     dot.className = "praxis-chip-dot";
     mark.appendChild(dot);
   } else mark.classList.add("no-dot");

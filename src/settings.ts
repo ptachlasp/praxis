@@ -1,5 +1,5 @@
 import { setRemindDefaultTime } from "./nl/remindWords";
-import { App, ButtonComponent, Modal, Notice, Platform, PluginSettingTab, Setting } from "obsidian";
+import { App, ButtonComponent, Modal, Notice, Platform, PluginSettingTab, Setting, type SettingDefinitionItem, type SettingGroupItem } from "obsidian";
 import { editedSince, findMigrations, kindName, undoMigration } from "./migrate/run";
 import { MigrateModal } from "./ui/migrateModal";
 import type PraxisPlugin from "./main";
@@ -198,87 +198,73 @@ export const DEFAULT_SETTINGS: PraxisSettings = {
 /** What a new installation has instead: the week, clock and dates of the person's own region (0.9). */
 export const NEW_INSTALL_SETTINGS: Partial<PraxisSettings> = { weekStart: "auto", clock12: "auto", monthFirst: "auto" };
 
-export type SettingsTabId = "general" | "tasks" | "calendar" | "projects" | "maintenance";
-
-const TABS: [SettingsTabId, string][] = [
-  ["general", "General"],
-  ["tasks", "Tasks and dates"],
-  ["calendar", "Calendar"],
-  ["projects", "Projects"],
-  ["maintenance", "Maintenance"],
-];
-
 /** "A", "A and B", "A, B and C". */
 export function listed(names: string[]): string {
   return names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
 }
 
-export class PraxisSettingTab extends PluginSettingTab {
-  /** The tab showing (0.8: the settings are split by topic). */
-  private tab: SettingsTabId = "general";
+/** Collects one page of settings: rows at the top, then rows under each heading. */
+class Items {
+  readonly all: SettingDefinitionItem[] = [];
+  private under: SettingGroupItem[] | undefined;
 
+  group(heading: string): void {
+    this.under = [];
+    this.all.push({ type: "group", heading, items: this.under });
+  }
+
+  /** One setting. Its name and description are also what Obsidian's settings search looks through. */
+  add(name: string, desc: string, fill: (s: Setting) => unknown): void {
+    (this.under ?? this.all).push({ name, desc, render: (s) => void fill(s) });
+  }
+}
+
+/**
+ * The settings, a page for each topic. Since 0.9.4 they're described to Obsidian rather than drawn
+ * (Obsidian 1.13), so its own search finds them. `update()` reads the descriptions again.
+ */
+export class PraxisSettingTab extends PluginSettingTab {
   constructor(app: App, private plugin: PraxisPlugin) {
     super(app, plugin);
   }
 
-  display(): void {
-    const root = this.containerEl;
-    root.empty();
-    root.addClass("praxis-settings");
-    const strip = root.createDiv({ cls: "praxis-settings-tabs", attr: { role: "tablist" } });
-    for (const [id, label] of TABS) {
-      const b = strip.createEl("button", { cls: "praxis-settings-tab", text: label, attr: { type: "button", role: "tab", "data-tab": id, "aria-selected": String(id === this.tab) } });
-      if (id === this.tab) b.addClass("is-active");
-      b.addEventListener("click", () => {
-        this.tab = id;
-        this.display();
-      });
-    }
-    const containerEl = root.createDiv({ cls: "praxis-settings-body", attr: { role: "tabpanel", "data-tab": this.tab } });
-    switch (this.tab) {
-      case "general":
-        return this.general(containerEl);
-      case "tasks":
-        return this.tasks(containerEl);
-      case "calendar":
-        return this.calendar(containerEl);
-      case "projects":
-        return this.projects(containerEl);
-      case "maintenance":
-        return this.maintenance(containerEl);
-    }
+  getSettingDefinitions(): SettingDefinitionItem[] {
+    const page = (name: string, desc: string, fill: (c: Items) => void): SettingDefinitionItem => {
+      const c = new Items();
+      fill(c);
+      return { type: "page", name, desc, items: c.all };
+    };
+    return [
+      page("General", "Sample pages, where Quick Task puts tasks, and what to leave out.", (c) => this.general(c)),
+      page("Tasks and dates", "Typing dates, reminders, the phone app and your region.", (c) => this.tasks(c)),
+      page("Calendar", "How the calendar opens, its hours and the agenda.", (c) => this.calendar(c)),
+      page("Projects", "The project tag, statuses, cards and template.", (c) => this.projects(c)),
+      page("Maintenance", "Tidy up, move to or from other plugins, and undo.", (c) => this.maintenance(c)),
+    ];
   }
 
-  private general(containerEl: HTMLElement): void {
-    new Setting(containerEl)
-      .setName("New to Praxis?")
-      .setDesc(`Adds a sample project, a note with tasks and a page of queries to a folder called ${SAMPLE_FOLDER}. Nothing you have is changed.`)
-      .addButton((b) => b.setButtonText("Add sample pages").onClick(() => this.plugin.addSamplePages()));
-    new Setting(containerEl)
-      .setName("Excluded tag")
-      .setDesc("Notes with this tag are ignored. Without the #.")
-      .addText((t) =>
+  private general(c: Items): void {
+    c.add("New to Praxis?", `Adds a sample project, a note with tasks and a page of queries to a folder called ${SAMPLE_FOLDER}. Nothing you have is changed.`, (s) =>
+        s.addButton((b) => b.setButtonText("Add sample pages").onClick(() => this.plugin.addSamplePages())));
+    c.add("Excluded tag", "Notes with this tag are ignored. Without the #.", (s) =>
+        s.addText((t) =>
         t.setValue(this.plugin.settings.excludeTag).onChange(async (v) => {
           this.plugin.settings.excludeTag = v.trim().replace(/^#/, "");
           await this.plugin.saveSettings();
           this.plugin.index.scheduleRebuild();
         }),
-      );
-    this.leftOutSetting(containerEl);
-    this.tasksNoteSetting(containerEl);
-    new Setting(containerEl)
-      .setName("Heading for new tasks")
-      .setDesc("Quick Task puts tasks under this heading in the note. Empty: at the end.")
-      .addText((t) =>
+      ));
+    this.leftOutSetting(c);
+    this.tasksNoteSetting(c);
+    c.add("Heading for new tasks", "Quick Task puts tasks under this heading in the note. Empty: at the end.", (s) =>
+        s.addText((t) =>
         t.setPlaceholder("e.g. Tasks").setValue(this.plugin.settings.dailyHeading).onChange(async (v) => {
           this.plugin.settings.dailyHeading = v.trim().replace(/^#+\s*/, "");
           await this.plugin.saveSettings();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Upcoming days")
-      .setDesc("Days ahead in the Upcoming list.")
-      .addText((t) =>
+      ));
+    c.add("Upcoming days", "Days ahead in the Upcoming list.", (s) =>
+        s.addText((t) =>
         t.setValue(String(this.plugin.settings.upcomingDays)).onChange(async (v) => {
           const n = Number(v);
           if (Number.isInteger(n) && n > 0 && n <= 365) {
@@ -287,27 +273,25 @@ export class PraxisSettingTab extends PluginSettingTab {
             this.plugin.index.trigger("changed");
           }
         }),
-      );
-    new Setting(containerEl)
-      .setName("Calendar button on new tabs")
-      .setDesc("Show \"Open Praxis Calendar\" on Obsidian's New tab screen.")
-      .addToggle((t) =>
+      ));
+    c.add("Calendar button on new tabs", "Show \"Open Praxis Calendar\" on Obsidian's New tab screen.", (s) =>
+        s.addToggle((t) =>
         t.setValue(this.plugin.settings.newTabButton).onChange(async (v) => {
           this.plugin.settings.newTabButton = v;
           await this.plugin.saveSettings();
           this.plugin.refreshNewTabs();
         }),
-      );
-    this.folderSetting(containerEl);
+      ));
+    this.folderSetting(c);
   }
 
   /** Folders Praxis doesn't read (0.9): one line each, with a box to add another. */
-  private leftOutSetting(containerEl: HTMLElement): void {
+  private leftOutSetting(c: Items): void {
     const st = this.plugin.settings;
     const save = async () => {
       await this.plugin.saveSettings();
       this.plugin.index.scheduleRebuild();
-      this.display();
+      this.update();
     };
     const add = async (typed: string) => {
       const folder = cleanFolder(typed);
@@ -321,41 +305,37 @@ export class PraxisSettingTab extends PluginSettingTab {
       await save();
     };
     let typed = "";
-    new Setting(containerEl)
-      .setName("Folders to leave out")
-      .setDesc("Tasks and projects in these folders don't show anywhere in Praxis, and don't remind you.")
-      .addText((t) => {
+    c.add("Folders to leave out", "Tasks and projects in these folders don't show anywhere in Praxis, and don't remind you.", (s) => {
+      s.addText((t) => {
         t.setPlaceholder("e.g. Archive").onChange((v) => (typed = v));
         new PathSuggest(this.app, t.inputEl, "folder", (path) => void add(path));
-      })
-      .addButton((b) => b.setButtonText("Add").onClick(() => add(typed)));
-    if (!st.excludeFolders.length) return;
-    const list = containerEl.createDiv({ cls: "praxis-setting-list" });
-    for (const folder of st.excludeFolders) {
-      const row = list.createDiv({ cls: "praxis-setting-list-row" });
-      row.createSpan({ text: folder });
-      row.createEl("button", { text: "Remove", attr: { type: "button", "aria-label": `Stop leaving out ${folder}` } }).addEventListener("click", () => {
-        st.excludeFolders = st.excludeFolders.filter((f) => f !== folder);
-        void save();
-      });
-    }
+      }).addButton((b) => b.setButtonText("Add").onClick(() => add(typed)));
+      if (!st.excludeFolders.length) return;
+      const list = s.descEl.createDiv({ cls: "praxis-setting-list" });
+      for (const folder of st.excludeFolders) {
+        const row = list.createDiv({ cls: "praxis-setting-list-row" });
+        row.createSpan({ text: folder });
+        row.createEl("button", { text: "Remove", attr: { type: "button", "aria-label": `Stop leaving out ${folder}` } }).addEventListener("click", () => {
+          st.excludeFolders = st.excludeFolders.filter((f) => f !== folder);
+          void save();
+        });
+      }
+    });
   }
 
   /** Daily notes, or one note for everything (0.9). */
-  private tasksNoteSetting(containerEl: HTMLElement): void {
+  private tasksNoteSetting(c: Items): void {
     const st = this.plugin.settings;
     const setNote = async (v: string) => {
       st.tasksNote = cleanFolder(v).replace(/\.md$/i, "");
       await this.plugin.saveSettings();
     };
-    const setting = new Setting(containerEl)
-      .setName("Where Quick Task puts tasks")
-      .setDesc(
-        st.tasksGoTo === "note"
-          ? "Every new task goes in this note, whatever its date. It's made when it's first needed. Tasks from the phone app go there too."
-          : "Each task goes in the daily note for its date, or today's if it has none. Tasks from the phone app go in the note of the day you added them.",
-      )
-      .addDropdown((d) =>
+    const desc =
+      st.tasksGoTo === "note"
+        ? "Every new task goes in this note, whatever its date. It's made when it's first needed. Tasks from the phone app go there too."
+        : "Each task goes in the daily note for its date, or today's if it has none. Tasks from the phone app go in the note of the day you added them.";
+    c.add("Where Quick Task puts tasks", desc, (s) => {
+      s.addDropdown((d) =>
         d
           .addOption("daily", "Daily notes")
           .addOption("note", "One note")
@@ -364,92 +344,78 @@ export class PraxisSettingTab extends PluginSettingTab {
             st.tasksGoTo = v === "note" ? "note" : "daily";
             if (st.tasksGoTo === "note" && !st.tasksNote) st.tasksNote = "Tasks";
             await this.plugin.saveSettings();
-            this.display();
+            this.update();
           }),
       );
-    if (st.tasksGoTo === "note") {
-      setting.addText((t) => {
+      if (st.tasksGoTo !== "note") return;
+      s.addText((t) => {
         t.setPlaceholder("e.g. Tasks").setValue(st.tasksNote).onChange(setNote);
         new PathSuggest(this.app, t.inputEl, "note", (path) => void setNote(path));
       });
-    }
+    });
   }
 
   /** The Praxis folder (0.9). Nothing moves until Move is pressed and confirmed. */
-  private folderSetting(containerEl: HTMLElement): void {
+  private folderSetting(c: Items): void {
     let typed = praxisFolder();
-    new Setting(containerEl)
-      .setName("Praxis folder")
-      .setDesc("Where Praxis keeps project icons, backups and the phone app's files. Type another name or place, such as Tools/Praxis, then press Move.")
-      .addText((t) => {
+    c.add("Praxis folder", "Where Praxis keeps project icons, backups and the phone app's files. Type another name or place, such as Tools/Praxis, then press Move.", (s) =>
+        s.addText((t) => {
         t.setPlaceholder(DEFAULT_FOLDER).setValue(typed).onChange((v) => (typed = v));
         new PathSuggest(this.app, t.inputEl, "folder", (path) => (typed = path));
       })
       .addButton((b) =>
         b.setButtonText("Move…").onClick(async () => {
-          if (await this.plugin.changePraxisFolder(typed)) this.display();
+          if (await this.plugin.changePraxisFolder(typed)) this.update();
         }),
-      );
+      ));
   }
 
-  private tasks(containerEl: HTMLElement): void {
-    new Setting(containerEl)
-      .setName("Plan heading")
-      .setDesc("New tasks for a project go under this heading in its note.")
-      .addText((t) =>
+  private tasks(c: Items): void {
+    c.add("Plan heading", "New tasks for a project go under this heading in its note.", (s) =>
+        s.addText((t) =>
         t.setValue(this.plugin.settings.planHeading).onChange(async (v) => {
           this.plugin.settings.planHeading = v.trim().replace(/^#+\s*/, "") || DEFAULT_SETTINGS.planHeading;
           await this.plugin.saveSettings();
           this.plugin.index.scheduleRebuild();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Link dates")
-      .setDesc("Write new dates as links to daily notes, e.g. [[2026-11-03]].")
-      .addToggle((t) =>
+      ));
+    c.add("Link dates", "Write new dates as links to daily notes, e.g. [[2026-11-03]].", (s) =>
+        s.addToggle((t) =>
         t.setValue(this.plugin.settings.linkDates).onChange(async (v) => {
           this.plugin.settings.linkDates = v;
           await this.plugin.saveSettings();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Date hints while typing")
-      .setDesc("In notes, show how a date typed in plain words will be written (Tab accepts it), and the fill-in strip for repeats, spans and reminders.")
-      .addToggle((t) =>
+      ));
+    c.add("Date hints while typing", "In notes, show how a date typed in plain words will be written (Tab accepts it), and the fill-in strip for repeats, spans and reminders.", (s) =>
+        s.addToggle((t) =>
         t.setValue(this.plugin.settings.typingHint).onChange(async (v) => {
           this.plugin.settings.typingHint = v;
           await this.plugin.saveSettings();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Convert dates when leaving a line")
-      .setDesc("When you move off a task line, dates typed in plain words at its end are written the Praxis way, as if you'd pressed Tab on the hint. Escape on the hint keeps that line as typed.")
-      .addToggle((t) =>
+      ));
+    c.add("Convert dates when leaving a line", "When you move off a task line, dates typed in plain words at its end are written the Praxis way, as if you'd pressed Tab on the hint. Escape on the hint keeps that line as typed.", (s) =>
+        s.addToggle((t) =>
         t.setValue(this.plugin.settings.convertOnLeave).onChange(async (v) => {
           this.plugin.settings.convertOnLeave = v;
           await this.plugin.saveSettings();
         }),
-      );
-    this.reminderSettings(containerEl);
-    this.localeSettings(containerEl);
+      ));
+    this.reminderSettings(c);
+    this.localeSettings(c);
   }
 
-  private reminderSettings(containerEl: HTMLElement): void {
+  private reminderSettings(c: Items): void {
     const st = this.plugin.settings;
-    new Setting(containerEl).setName("Reminders").setHeading();
-    new Setting(containerEl)
-      .setName("Show reminders")
-      .setDesc("Add one to a task with \"remind me 15 minutes before\", \"remind 8:30\" or \"remind tomorrow 9am\". Reminders only go off while Obsidian is open.")
-      .addToggle((t) =>
+    c.group("Reminders");
+    c.add("Show reminders", "Add one to a task with \"remind me 15 minutes before\", \"remind 8:30\" or \"remind tomorrow 9am\". Reminders only go off while Obsidian is open.", (s) =>
+        s.addToggle((t) =>
         t.setValue(st.remindersOn).onChange(async (v) => {
           st.remindersOn = v;
           await this.plugin.saveSettings();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Time for date-only tasks")
-      .setDesc("When \"1 day before\" or \"at start\" goes off for a task with no time, and \"remind me Monday\" with no time. 24-hour, e.g. 09:00.")
-      .addText((t) =>
+      ));
+    c.add("Time for date-only tasks", "When \"1 day before\" or \"at start\" goes off for a task with no time, and \"remind me Monday\" with no time. 24-hour, e.g. 09:00.", (s) =>
+        s.addText((t) =>
         t.setPlaceholder("09:00").setValue(st.remindTime).onChange(async (v) => {
           const m = /^(\d{1,2}):(\d{2})$/.exec(v.trim());
           if (!m || Number(m[1]) > 23 || Number(m[2]) > 59) return;
@@ -457,11 +423,9 @@ export class PraxisSettingTab extends PluginSettingTab {
           setRemindDefaultTime(st.remindTime);
           await this.plugin.saveSettings();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Remind about every timed task")
-      .setDesc("A reminder for tasks with a time and no reminder of their own.")
-      .addDropdown((d) => {
+      ));
+    c.add("Remind about every timed task", "A reminder for tasks with a time and no reminder of their own.", (s) =>
+        s.addDropdown((d) => {
         d.addOption("", "No");
         d.addOption("0", "When it starts");
         for (const [m, label] of [[5, "5 minutes before"], [10, "10 minutes before"], [15, "15 minutes before"], [30, "30 minutes before"], [60, "1 hour before"]] as [number, string][]) d.addOption(String(m), label);
@@ -469,89 +433,79 @@ export class PraxisSettingTab extends PluginSettingTab {
           st.remindAuto = v === "" ? null : Number(v);
           await this.plugin.saveSettings();
         });
-      });
+      }));
     if (!Platform.isMobile) {
-      new Setting(containerEl)
-        .setName("Use system notifications")
-        .setDesc("Show reminders as your computer's own notifications. Check that notifications for Obsidian are allowed in your system settings.")
-        .addToggle((t) =>
+      c.add("Use system notifications", "Show reminders as your computer's own notifications. Check that notifications for Obsidian are allowed in your system settings.", (s) =>
+        s.addToggle((t) =>
           t.setValue(st.remindSystem).onChange(async (v) => {
             st.remindSystem = v;
             await this.plugin.saveSettings();
           }),
         )
-        .addButton((b) => b.setButtonText("Test").onClick(() => this.plugin.reminders.test()));
-      new Setting(containerEl)
-        .setName("Also show them inside Obsidian")
-        .setDesc("A card at the bottom right with Open, Snooze and Done.")
-        .addToggle((t) =>
+        .addButton((b) => b.setButtonText("Test").onClick(() => this.plugin.reminders.test())));
+      c.add("Also show them inside Obsidian", "A card at the bottom right with Open, Snooze and Done.", (s) =>
+        s.addToggle((t) =>
           t.setValue(st.remindInApp).onChange(async (v) => {
             st.remindInApp = v;
             await this.plugin.saveSettings();
           }),
-        );
+        ));
     }
-    new Setting(containerEl).setName("Phone app").setHeading();
+    c.group("Phone app");
     const here = this.plugin.reminders.writesHere();
-    const note = new Setting(containerEl)
-      .setName("Reminders note for the phone app")
-      .setDesc(`Keep ${phoneNote()} with your reminders for the next 60 days, your projects, these settings and the results of your home-screen lists, for the Praxis Companion app on Android. Only one device writes it. To keep the Praxis folder out of search and the graph, add it to Settings → Files and links → Excluded files; it still syncs.`)
-      .addToggle((t) =>
-        t.setValue(st.phoneReminders && here).onChange(async (v) => {
-          st.phoneReminders = v;
-          st.phoneWriter = v ? this.plugin.reminders.deviceId() : "";
-          await this.plugin.saveSettings();
-          if (v) void this.plugin.reminders.writePhoneFile();
-          this.display();
-        }),
-      );
-    // 0.8.9: who writes it, and when it last did. Another device with Obsidian open takes over if
-    // the writer stops for an hour, so moving between computers needs nothing from you.
-    if (st.phoneReminders) {
-      const status = note.descEl.createDiv({ cls: "praxis-setting-status" });
-      void this.plugin.reminders.noteWriter().then((w) => {
-        const ago = w ? agoText(this.plugin.reminders.now().getTime() - w.at) : "";
-        status.setText(
-          here
-            ? `Written on this device${ago ? `, last ${ago}` : ""}. If it's off for an hour, another device with Obsidian open takes over.`
-            : `Written by another device${ago ? `, last ${ago}` : ""}. This device takes over if that one stops for an hour.`,
+    c.add("Reminders note for the phone app", `Keep ${phoneNote()} with your reminders for the next 60 days, your projects, these settings and the results of your home-screen lists, for the Praxis Companion app on Android. Only one device writes it. To keep the Praxis folder out of search and the graph, add it to Settings → Files and links → Excluded files; it still syncs.`, (s) => {
+      s.addToggle((t) =>
+          t.setValue(st.phoneReminders && here).onChange(async (v) => {
+            st.phoneReminders = v;
+            st.phoneWriter = v ? this.plugin.reminders.deviceId() : "";
+            await this.plugin.saveSettings();
+            if (v) void this.plugin.reminders.writePhoneFile();
+            this.update();
+          }),
         );
-      });
-    }
-    if (st.phoneReminders && !here) {
-      note.addButton((b) =>
-        b.setButtonText("Write it here").onClick(async () => {
-          st.phoneWriter = this.plugin.reminders.deviceId();
-          await this.plugin.saveSettings();
-          void this.plugin.reminders.writePhoneFile();
-          this.display();
-        }),
-      );
-    }
-    new Setting(containerEl)
-      .setName("Bring in tasks from the phone app")
-      .setDesc(`Tasks added in the app go where Quick Task puts them, and tasks ticked off there are ticked here. The app leaves them in ${phoneInbox()} until then.`)
-      .addToggle((t) =>
+      // 0.8.9: who writes it, and when it last did. Another device with Obsidian open takes over if
+      // the writer stops for an hour, so moving between computers needs nothing from you.
+      if (st.phoneReminders) {
+        const status = s.descEl.createDiv({ cls: "praxis-setting-status" });
+        void this.plugin.reminders.noteWriter().then((w) => {
+          const ago = w ? agoText(this.plugin.reminders.now().getTime() - w.at) : "";
+          status.setText(
+            here
+              ? `Written on this device${ago ? `, last ${ago}` : ""}. If it's off for an hour, another device with Obsidian open takes over.`
+              : `Written by another device${ago ? `, last ${ago}` : ""}. This device takes over if that one stops for an hour.`,
+          );
+        });
+      }
+      if (st.phoneReminders && !here) {
+        s.addButton((b) =>
+          b.setButtonText("Write it here").onClick(async () => {
+            st.phoneWriter = this.plugin.reminders.deviceId();
+            await this.plugin.saveSettings();
+            void this.plugin.reminders.writePhoneFile();
+            this.update();
+          }),
+        );
+      }
+    });
+    c.add("Bring in tasks from the phone app", `Tasks added in the app go where Quick Task puts them, and tasks ticked off there are ticked here. The app leaves them in ${phoneInbox()} until then.`, (s) =>
+        s.addToggle((t) =>
         t.setValue(st.phoneInbox).onChange(async (v) => {
           st.phoneInbox = v;
           await this.plugin.saveSettings();
           if (v) void this.plugin.phoneInbox.run();
         }),
-      );
+      ));
   }
 
-  private localeSettings(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("Your region").setHeading();
-    containerEl.createDiv({ cls: "setting-item-description praxis-setting-status", text: "Automatic follows your system's language." });
+  private localeSettings(c: Items): void {
+    c.group("Your region");
     const apply = async () => {
       this.plugin.applyLocale();
       await this.plugin.saveSettings();
       this.plugin.index.trigger("changed");
     };
-    new Setting(containerEl)
-      .setName("Week starts on")
-      .setDesc("For the calendar, the timeline and words like \"next week\".")
-      .addDropdown((d) =>
+    c.add("Week starts on", "For the calendar, the timeline and words like \"next week\". Here and below, Automatic follows your system's language.", (s) =>
+        s.addDropdown((d) =>
         d
           .addOption("auto", "Automatic")
           .addOption("1", "Monday")
@@ -562,11 +516,9 @@ export class PraxisSettingTab extends PluginSettingTab {
             this.plugin.settings.weekStart = v === "auto" ? "auto" : v === "0" ? 0 : v === "6" ? 6 : 1;
             await apply();
           }),
-      );
-    new Setting(containerEl)
-      .setName("Time format")
-      .setDesc("How times are shown. Notes always keep 24-hour times, such as 14:30.")
-      .addDropdown((d) =>
+      ));
+    c.add("Time format", "How times are shown. Notes always keep 24-hour times, such as 14:30.", (s) =>
+        s.addDropdown((d) =>
         d
           .addOption("auto", "Automatic")
           .addOption("24", "24-hour (14:30)")
@@ -576,11 +528,9 @@ export class PraxisSettingTab extends PluginSettingTab {
             this.plugin.settings.clock12 = v === "auto" ? "auto" : v === "12";
             await apply();
           }),
-      );
-    new Setting(containerEl)
-      .setName("Typed dates like 11/12")
-      .setDesc("Which number is the day when you type a date with a slash.")
-      .addDropdown((d) =>
+      ));
+    c.add("Typed dates like 11/12", "Which number is the day when you type a date with a slash.", (s) =>
+        s.addDropdown((d) =>
         d
           .addOption("auto", "Automatic")
           .addOption("dm", "Day first: 11 December")
@@ -590,26 +540,22 @@ export class PraxisSettingTab extends PluginSettingTab {
             this.plugin.settings.monthFirst = v === "auto" ? "auto" : v === "md";
             await apply();
           }),
-      );
+      ));
   }
 
-  private calendar(containerEl: HTMLElement): void {
-    new Setting(containerEl)
-      .setName("Calendar opens in")
-      .setDesc("The view the calendar starts in.")
-      .addDropdown((d) => {
+  private calendar(c: Items): void {
+    c.add("Calendar opens in", "The view the calendar starts in.", (s) =>
+        s.addDropdown((d) => {
         d.addOption("last", "The view used last");
         for (const [k, label] of [["day", "Day"], ["week", "Week"], ["month", "Month"], ["agenda", "Agenda"]]) d.addOption(k, label);
         d.setValue(this.plugin.settings.calendarOpensIn).onChange(async (v) => {
           this.plugin.settings.calendarOpensIn = v as PraxisSettings["calendarOpensIn"];
           await this.plugin.saveSettings();
         });
-      });
+      }));
     const hourSetting = (name: string, desc: string, key: "dayStart" | "dayEnd") =>
-      new Setting(containerEl)
-        .setName(name)
-        .setDesc(desc)
-        .addDropdown((d) => {
+      c.add(name, desc, (s) =>
+        s.addDropdown((d) => {
           for (let h = 0; h <= 24; h++) d.addOption(String(h), showHour(h));
           d.setValue(String(this.plugin.settings[key])).onChange(async (v) => {
             const n = Number(v);
@@ -619,13 +565,11 @@ export class PraxisSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
             this.plugin.index.trigger("changed");
           });
-        });
+        }));
     hourSetting("Calendar day starts", "Day and week views open at this hour…", "dayStart");
     hourSetting("Calendar day ends", "…and show up to this one.", "dayEnd");
-    new Setting(containerEl)
-      .setName("Agenda days")
-      .setDesc("Days shown in the calendar's agenda.")
-      .addText((t) =>
+    c.add("Agenda days", "Days shown in the calendar's agenda.", (s) =>
+        s.addText((t) =>
         t.setValue(String(this.plugin.settings.agendaDays)).onChange(async (v) => {
           const n = Number(v);
           if (Number.isInteger(n) && n > 0 && n <= 120) {
@@ -634,21 +578,17 @@ export class PraxisSettingTab extends PluginSettingTab {
             this.plugin.index.trigger("changed");
           }
         }),
-      );
-    new Setting(containerEl)
-      .setName("Always show details in the agenda")
-      .setDesc("Repeats, tags and the source note. Off: they show when you point at a task. Phones always show them.")
-      .addToggle((t) =>
+      ));
+    c.add("Always show details in the agenda", "Repeats, tags and the source note. Off: they show when you point at a task. Phones always show them.", (s) =>
+        s.addToggle((t) =>
         t.setValue(this.plugin.settings.agendaDetails).onChange(async (v) => {
           this.plugin.settings.agendaDetails = v;
           await this.plugin.saveSettings();
           this.plugin.index.trigger("changed");
         }),
-      );
-    new Setting(containerEl)
-      .setName("Agenda side columns")
-      .setDesc("Forget the Show/Hide choices for the date picker and the overdue column, so they follow the window's width again.")
-      .addButton((b) =>
+      ));
+    c.add("Agenda side columns", "Forget the Show/Hide choices for the date picker and the overdue column, so they follow the window's width again.", (s) =>
+        s.addButton((b) =>
         b.setButtonText("Reset").onClick(async () => {
           this.plugin.settings.agendaShowPicker = null;
           this.plugin.settings.agendaShowSide = null;
@@ -658,73 +598,63 @@ export class PraxisSettingTab extends PluginSettingTab {
           this.plugin.index.trigger("changed");
           new Notice("Praxis: the agenda's columns follow the window's width again.");
         }),
-      );
+      ));
   }
 
-  private projects(containerEl: HTMLElement): void {
-    new Setting(containerEl)
-      .setName("Project tag")
-      .setDesc("A note with this tag in its properties is a project. Without the #. Changing it doesn't retag the notes you have: until you do, they stop showing as projects.")
-      .addText((t) =>
+  private projects(c: Items): void {
+    c.add("Project tag", "A note with this tag in its properties is a project. Without the #. Changing it doesn't retag the notes you have: until you do, they stop showing as projects.", (s) =>
+        s.addText((t) =>
         t.setPlaceholder(DEFAULT_PROJECT_TAG).setValue(this.plugin.settings.projectTag).onChange(async (v) => {
           this.plugin.settings.projectTag = cleanTag(v) || DEFAULT_PROJECT_TAG;
           await this.plugin.saveSettings();
           this.plugin.index.scheduleRebuild();
         }),
-      );
-    new Setting(containerEl)
-      .setName("Project statuses")
-      .setDesc(`${this.plugin.settings.projectStatuses.map((s) => s.name).join(", ")}.`)
-      .addButton((b) => b.setButtonText("Edit…").onClick(() => this.plugin.editStatuses()));
-    new Setting(containerEl)
-      .setName("Tasks shown on each project card")
-      .setDesc("Upcoming tasks shown on a closed card.")
-      .addDropdown((d) => {
+      ));
+    c.add("Project statuses", `${this.plugin.settings.projectStatuses.map((s) => s.name).join(", ")}.`, (s) =>
+        s.addButton((b) => b.setButtonText("Edit…").onClick(() => this.plugin.editStatuses())));
+    c.add("Tasks shown on each project card", "Upcoming tasks shown on a closed card.", (s) =>
+        s.addDropdown((d) => {
         for (let n = 1; n <= 10; n++) d.addOption(String(n), String(n));
         d.setValue(String(this.plugin.settings.cardTasks)).onChange(async (v) => {
           this.plugin.settings.cardTasks = Number(v);
           await this.plugin.saveSettings();
           this.plugin.index.trigger("changed");
         });
-      });
-    new Setting(containerEl)
-      .setName("Folder for new projects")
-      .setDesc("Empty: Obsidian's default location for new notes.")
-      .addText((t) => {
+      }));
+    c.add("Folder for new projects", "Empty: Obsidian's default location for new notes.", (s) =>
+        s.addText((t) => {
         const set = async (v: string) => {
           this.plugin.settings.projectFolder = cleanFolder(v);
           await this.plugin.saveSettings();
         };
         t.setPlaceholder("e.g. Projects").setValue(this.plugin.settings.projectFolder).onChange(set);
         new PathSuggest(this.app, t.inputEl, "folder", (path) => void set(path));
-      });
-    new Setting(containerEl)
-      .setName("Project note name")
-      .setDesc("{title} becomes the project's title.")
-      .addText((t) =>
+      }));
+    c.add("Project note name", "{title} becomes the project's title.", (s) =>
+        s.addText((t) =>
         t.setValue(this.plugin.settings.projectFileName).onChange(async (v) => {
           this.plugin.settings.projectFileName = v.trim() || DEFAULT_SETTINGS.projectFileName;
           await this.plugin.saveSettings();
         }),
-      );
-    const templateSetting = new Setting(containerEl).setName("Project template");
-    templateSetting.settingEl.addClass("praxis-setting-stacked");
-    const describeTemplate = () => {
-      const path = this.plugin.projectTemplatePath();
-      const exists = !!this.app.vault.getAbstractFileByPath(path);
-      templateSetting.setDesc(
-        `New projects start from ${path}${exists ? "" : " (not made yet, so a plain note is used)"}. ` +
-          "It can use {{title}}, {{short}}, {{status}}, {{group}}, {{deadline}}, {{description}}, {{date}} and {{time}}. Praxis sets the properties itself.",
-      );
-      templateButton?.setButtonText(exists ? "Open" : "Create template");
+      ));
+    const made = () => !!this.app.vault.getAbstractFileByPath(this.plugin.projectTemplatePath());
+    const templateDesc = () =>
+      `New projects start from ${this.plugin.projectTemplatePath()}${made() ? "" : " (not made yet, so a plain note is used)"}. ` +
+      "It can use {{title}}, {{short}}, {{status}}, {{group}}, {{deadline}}, {{description}}, {{date}} and {{time}}. Praxis sets the properties itself.";
+    const skipDesc = () => {
       const folders = this.plugin.templateFolders();
-      skipSetting.setDesc(
-        folders.length
-          ? `Tasks and projects in ${listed(folders)} don't show anywhere in Praxis.`
-          : "No templates folder found. Set one in Obsidian's Templates or in Templater.",
-      );
+      return folders.length
+        ? `Tasks and projects in ${listed(folders)} don't show anywhere in Praxis.`
+        : "No templates folder found. Set one in Obsidian's Templates or in Templater.";
     };
+    let templateSetting: Setting | undefined;
     let templateButton: ButtonComponent | undefined;
+    let skipSetting: Setting | undefined;
+    const describeTemplate = () => {
+      templateSetting?.setDesc(templateDesc());
+      templateButton?.setButtonText(made() ? "Open" : "Create template");
+      skipSetting?.setDesc(skipDesc());
+    };
     // The name and the folder have a box each (0.9); both empty is the usual place.
     const at = this.plugin.projectTemplatePath();
     const custom = !!this.plugin.settings.projectTemplate;
@@ -739,15 +669,17 @@ export class PraxisSettingTab extends PluginSettingTab {
       this.plugin.index.scheduleRebuild();
       describeTemplate();
     };
-    templateSetting
-      .addText((t) => {
+    c.add("Project template", templateDesc(), (s) => {
+      templateSetting = s;
+      s.settingEl.addClass("praxis-setting-stacked");
+      s.addText((t) => {
         t.setPlaceholder(usualName).setValue(name).onChange((v) => {
           name = cleanFolder(v).replace(/\//g, " ").replace(/\.md$/i, "");
           return setTemplate();
         });
         t.inputEl.setAttribute("aria-label", "Template's name");
-      })
-      .addText((t) => {
+      });
+      s.addText((t) => {
         const set = (v: string) => {
           folder = v.trim() === "/" ? "/" : cleanFolder(v);
           return setTemplate();
@@ -755,73 +687,64 @@ export class PraxisSettingTab extends PluginSettingTab {
         t.setPlaceholder(this.plugin.templatesFolder()).setValue(folder).onChange(set);
         t.inputEl.setAttribute("aria-label", "Template's folder");
         new PathSuggest(this.app, t.inputEl, "folder", (path) => void set(path));
-      })
-      .addButton((b) => {
+      });
+      s.addButton((b) => {
         templateButton = b;
-        b.onClick(async () => {
+        b.setButtonText(made() ? "Open" : "Create template").onClick(async () => {
           await this.plugin.openProjectTemplate();
           this.plugin.index.scheduleRebuild();
           describeTemplate();
         });
       });
-    const skipSetting = new Setting(containerEl).setName("Exclude templates");
-    skipSetting.controlEl.createEl("input", { type: "checkbox", attr: { "aria-label": "Exclude templates" } }, (box) => {
-      box.checked = this.plugin.settings.excludeTemplates;
-      box.addEventListener("change", () => {
-        this.plugin.settings.excludeTemplates = box.checked;
-        void this.plugin.saveSettings();
-        this.plugin.index.scheduleRebuild();
+    });
+    c.add("Exclude templates", skipDesc(), (s) => {
+      skipSetting = s;
+      s.controlEl.createEl("input", { type: "checkbox", attr: { "aria-label": "Exclude templates" } }, (box) => {
+        box.checked = this.plugin.settings.excludeTemplates;
+        box.addEventListener("change", () => {
+          this.plugin.settings.excludeTemplates = box.checked;
+          void this.plugin.saveSettings();
+          this.plugin.index.scheduleRebuild();
+        });
       });
     });
-    describeTemplate();
     if (this.plugin.settings.ignoredShorts.length) {
-      new Setting(containerEl)
-        .setName("Ignored short names")
-        .setDesc(`Not asked about: ${this.plugin.settings.ignoredShorts.map((s) => `+${s}`).join(", ")}`)
-        .addButton((b) =>
+      c.add("Ignored short names", `Not asked about: ${this.plugin.settings.ignoredShorts.map((s) => `+${s}`).join(", ")}`, (s) =>
+        s.addButton((b) =>
           b.setButtonText("Ask again").onClick(async () => {
             this.plugin.settings.ignoredShorts = [];
             await this.plugin.saveSettings();
-            this.display();
+            this.update();
           }),
-        );
+        ));
     }
   }
 
-  private maintenance(containerEl: HTMLElement): void {
-    new Setting(containerEl).setName("Tidy up").setHeading();
-    new Setting(containerEl)
-      .setName("Delete old done tasks")
-      .setDesc("Pick a date; finished tasks from before it are listed for you to review, then deleted. Backed up first.")
-      .addButton((b) => b.setButtonText("Choose…").onClick(() => this.plugin.cleanupTasks()));
+  private maintenance(c: Items): void {
+    c.group("Tidy up");
+    c.add("Delete old done tasks", "Pick a date; finished tasks from before it are listed for you to review, then deleted. Backed up first.", (s) =>
+        s.addButton((b) => b.setButtonText("Choose…").onClick(() => this.plugin.cleanupTasks())));
 
-    new Setting(containerEl).setName("Migrate").setHeading();
-    new Setting(containerEl)
-      .setName("From Integrated Task Manager")
-      .setDesc("Merge its project notes into Praxis projects. You review every change first.")
-      .addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "itm").open()));
-    new Setting(containerEl)
-      .setName("From Tasks")
-      .setDesc("Convert task lines and query blocks to Praxis. You review every change first.")
-      .addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "tasks").open()));
-    new Setting(containerEl)
-      .setName("Archive folder")
-      .setDesc("Merged project notes go here when you migrate from Integrated Task Manager (never deleted). Backups go in its top folder; with no folder set, in the Praxis folder.")
-      .addText((t) =>
+    c.group("Migrate");
+    c.add("From Integrated Task Manager", "Merge its project notes into Praxis projects. You review every change first.", (s) =>
+        s.addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "itm").open())));
+    c.add("From Tasks", "Convert task lines and query blocks to Praxis. You review every change first.", (s) =>
+        s.addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "tasks").open())));
+    c.add("Archive folder", "Merged project notes go here when you migrate from Integrated Task Manager (never deleted). Backups go in its top folder; with no folder set, in the Praxis folder.", (s) =>
+        s.addText((t) =>
         t.setPlaceholder("e.g. Archive/Old project notes").setValue(this.plugin.settings.archiveFolder).onChange(async (v) => {
           this.plugin.settings.archiveFolder = v.trim().replace(/^\/+|\/+$/g, "");
           await this.plugin.saveSettings();
         }),
-      );
+      ));
 
-    new Setting(containerEl).setName("Move back").setHeading();
-    new Setting(containerEl)
-      .setName("Back to Tasks")
-      .setDesc("Write task lines in the Tasks plugin's format (📅 ⏳ 🛫 🔁 ⏫). You review every change first.")
-      .addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "to-tasks").open()));
+    c.group("Move back");
+    c.add("Back to Tasks", "Write task lines in the Tasks plugin's format (📅 ⏳ 🛫 🔁 ⏫). You review every change first.", (s) =>
+        s.addButton((b) => b.setButtonText("Start…").onClick(() => new MigrateModal(this.plugin, "to-tasks").open())));
 
-    new Setting(containerEl).setName("Undo").setHeading();
-    const undo = new Setting(containerEl).setName("Undo the last change").setDesc("Looking…");
+    c.group("Undo");
+    c.add("Undo the last change", "Puts back the notes from the backup made before it.", (undo) => {
+    undo.setDesc("Looking…");
     void findMigrations(this.app, this.plugin.settings.archiveFolder).then((found) => {
       const last = found.find((m) => !m.record.undone);
       if (!last) {
@@ -833,7 +756,8 @@ export class PraxisSettingTab extends PluginSettingTab {
       undo.addButton((b) =>
         b
           .setButtonText("Undo")
-          .setWarning()
+          .setDestructive()
+              .setCta()
           .onClick(async () => {
             const edited = await editedSince(this.app, last);
             const m = new Modal(this.app);
@@ -850,17 +774,19 @@ export class PraxisSettingTab extends PluginSettingTab {
               .addButton((c) =>
                 c
                   .setButtonText(edited.length ? "Undo anyway" : "Undo")
-                  .setWarning()
+                  .setDestructive()
+              .setCta()
                   .onClick(async () => {
                     m.close();
                     const r = await undoMigration(this.app, last);
                     new Notice(`Praxis: ${r.restored} note${r.restored === 1 ? "" : "s"} restored.${r.skipped.length ? ` Left alone (changed since): ${r.skipped.join(", ")}` : ""}`);
-                    this.display();
+                    this.update();
                   }),
               );
             m.open();
           }),
       );
+    });
     });
   }
 }
