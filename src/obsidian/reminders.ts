@@ -48,7 +48,7 @@ export interface ReminderHost {
   adoptFolder?(): Promise<void>;
 }
 
-const STORE = "praxis-reminders";
+export const STORE = "praxis-reminders";
 const TICK_MS = 30_000;
 
 /** Whether this device can show system notifications. */

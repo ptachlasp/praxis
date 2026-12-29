@@ -244,8 +244,10 @@ export class PraxisSettingTab extends PluginSettingTab {
   }
 
   private general(c: Items): void {
-    c.add("New to Praxis?", `Adds a sample project, a note with tasks and a page of queries to a folder called ${SAMPLE_FOLDER}. Nothing you have is changed.`, (s) =>
-        s.addButton((b) => b.setButtonText("Add sample pages").onClick(() => this.plugin.addSamplePages())));
+    c.add("New to Praxis?", `See the first steps again, or add a sample project, a note with tasks and a page of queries to a folder called ${SAMPLE_FOLDER}. Nothing you have is changed.`, (s) =>
+        s
+          .addButton((b) => b.setButtonText("Show welcome").onClick(() => this.plugin.showWelcome()))
+          .addButton((b) => b.setButtonText("Add sample pages").onClick(() => this.plugin.addSamplePages())));
     c.add("Excluded tag", "Notes with this tag are ignored. Without the #.", (s) =>
         s.addText((t) =>
         t.setValue(this.plugin.settings.excludeTag).onChange(async (v) => {

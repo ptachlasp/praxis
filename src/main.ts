@@ -23,6 +23,10 @@ import { addLineToNote, dailyNotePath, dayOf, getOrCreateDailyNote, templaterFol
 import { isClosed } from "./task/types";
 import { updateTaskLine } from "./task/update";
 import { QuickAddModal } from "./ui/quickAdd";
+import { WelcomeModal } from "./ui/welcomeModal";
+import { SyntaxModal } from "./ui/syntaxModal";
+import { isNewcomer } from "./model/welcome";
+import { MigrateModal } from "./ui/migrateModal";
 import { addNewTabAction } from "./ui/newTab";
 import { TaskEdit, TaskEditorModal } from "./ui/taskEditor";
 import { analyse, SourceLine } from "./check/analyse";
@@ -62,7 +66,7 @@ import { QueryBlock } from "./ui/queryBlock";
 import { leafForNote, openAt, projectColour, RenderHost } from "./ui/render";
 import { Toast } from "./ui/toast";
 import type { Copied } from "./export/copyText";
-import { ReminderService } from "./obsidian/reminders";
+import { ReminderService, STORE as REMINDER_STORE } from "./obsidian/reminders";
 import { PhoneInbox } from "./obsidian/phoneInbox";
 import { DEFAULT_FOLDER, isGeneratedPhoneNote, OLD_PHONE_NOTE, phoneWidgets, praxisFolder, setPraxisFolder } from "./task/phoneFiles";
 import { cleanFolder, folderProblem, movedPath, notePath } from "./model/folders";
@@ -129,6 +133,8 @@ export default class PraxisPlugin extends Plugin {
   private askedShorts = new Set<string>();
   private toast = new Toast();
   private ticks = new UndoStack<Tick>();
+  /** Praxis is on for the first time here (0.9.4). */
+  private newcomer = false;
 
   async onload(): Promise<void> {
     await this.loadSettings();
@@ -350,6 +356,11 @@ export default class PraxisPlugin extends Plugin {
       callback: () => void this.openCalendar(),
     });
 
+    this.addCommand({
+      id: "show-welcome",
+      name: "Show the welcome window",
+      callback: () => this.showWelcome(),
+    });
     this.addCommand({
       id: "quick-add",
       name: "Quick Task",
@@ -1047,6 +1058,25 @@ export default class PraxisPlugin extends Plugin {
     return normalizePath(folder && folder !== "/" ? `${folder}/${name}` : name);
   }
 
+  /** Obsidian calls this when someone turns Praxis on, and after an update: only a newcomer is greeted (0.9.4). */
+  onUserEnable(): void {
+    if (!this.newcomer) return;
+    this.newcomer = false;
+    // Saved straight away, so turning Praxis off and on doesn't greet them again.
+    void this.saveSettings();
+    this.app.workspace.onLayoutReady(() => this.showWelcome());
+  }
+
+  /** The welcome window: next steps for someone new to Praxis (0.9.4). */
+  showWelcome(): void {
+    new WelcomeModal(this.app, this.manifest.version, [
+      { icon: "text-cursor-input", name: "Praxis syntax", desc: "How to write dates, deadlines, reminders and more.", stay: true, run: () => new SyntaxModal(this.app).open() },
+      { icon: "folder-plus", name: "Start your first project", desc: "Give it a name and a colour. Praxis makes the note.", run: () => this.newProject() },
+      { icon: "book-open", name: "Add sample pages", desc: "A small project with tasks and lists. Delete them any time.", run: () => void this.addSamplePages() },
+      { icon: "arrow-right-left", name: "Move from the Tasks plugin", desc: "You review every change first.", run: () => new MigrateModal(this, "tasks").open() },
+    ]).open();
+  }
+
   /** Adds the sample pages for a new user, and opens the first (0.9). A note that's already there is left alone. */
   async addSamplePages(): Promise<void> {
     await ensureFolder(this.app, SAMPLE_FOLDER);
@@ -1594,6 +1624,7 @@ export default class PraxisPlugin extends Plugin {
 
   async loadSettings(): Promise<void> {
     const data = (await this.loadData()) as Partial<PraxisSettings> | null;
+    this.newcomer = isNewcomer(data, this.app.loadLocalStorage(REMINDER_STORE));
     const saved = data ?? {};
     this.settings = {
       ...DEFAULT_SETTINGS,

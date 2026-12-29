@@ -9575,3 +9575,236 @@ body.has-native-chrome.is-phone.is-android .has-fab-beside.has-fab-beside > :is(
   color: var(--text-normal);
   background: color-mix(in srgb, var(--praxis-event-colour, var(--interactive-accent)) 24%, var(--praxis-bright));
 }
+
+/* The welcome window (0.9.4) */
+.praxis-welcome-modal {
+  --dialog-width: 560px;
+}
+
+.praxis-welcome-banner {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--size-4-2);
+  margin-bottom: var(--size-4-4);
+  padding: var(--size-4-4) var(--size-4-4) var(--size-4-3);
+  border-radius: var(--radius-m);
+  color: #6b6862;
+  background: #f7f6f3;
+}
+
+.praxis-welcome-version {
+  font-size: var(--font-ui-smaller);
+}
+
+.praxis-logo {
+  width: 134px;
+  height: 32px;
+}
+
+.praxis-logo .is-top {
+  fill: #b5562f;
+}
+
+.praxis-logo :is(.is-middle, .is-name) {
+  fill: #1f1e1c;
+}
+
+.praxis-logo .is-bottom {
+  fill: #8b8882;
+}
+
+.theme-dark .praxis-welcome-banner {
+  color: #a9a59e;
+  background: #262522;
+}
+
+.theme-dark .praxis-logo .is-top {
+  fill: #e08a62;
+}
+
+.theme-dark .praxis-logo :is(.is-middle, .is-name) {
+  fill: #e5e3df;
+}
+
+.theme-dark .praxis-logo .is-bottom {
+  fill: #7f7c77;
+}
+
+.praxis-welcome-modal .praxis-welcome-intro {
+  margin: 0 0 var(--size-4-4);
+  color: var(--text-muted);
+}
+
+.praxis-welcome-task,
+.praxis-welcome-steps button.praxis-welcome-step {
+  padding: var(--size-4-3);
+  border-radius: var(--radius-l);
+  background: var(--background-secondary);
+}
+
+.praxis-welcome-task {
+  margin-bottom: var(--size-4-2);
+}
+
+.praxis-welcome-head {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-3);
+}
+
+.praxis-welcome-task p {
+  margin: var(--size-4-2) 0 0;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.praxis-welcome-task strong {
+  color: var(--text-normal);
+}
+
+.praxis-welcome-task .praxis-welcome-line {
+  display: block;
+  margin-top: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  border-radius: var(--radius-m);
+  font-size: var(--font-ui-small);
+  color: var(--text-normal);
+  background: var(--background-primary);
+  user-select: text;
+}
+
+.praxis-welcome-inline {
+  display: inline-flex;
+  vertical-align: text-bottom;
+  color: var(--text-normal);
+  --icon-size: var(--icon-s);
+}
+
+.praxis-welcome-steps {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--size-4-2);
+}
+
+.is-phone .praxis-welcome-steps {
+  grid-template-columns: 1fr;
+}
+
+.praxis-welcome-modal .modal-content:focus {
+  outline: none;
+}
+
+.praxis-welcome-steps button.praxis-welcome-step {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: var(--size-4-3);
+  width: 100%;
+  height: auto;
+  box-shadow: none;
+  text-align: start;
+  white-space: normal;
+}
+
+.praxis-welcome-steps button.praxis-welcome-step:hover {
+  background: var(--background-modifier-hover);
+}
+
+.praxis-welcome-steps button.praxis-welcome-step:focus-visible {
+  box-shadow: 0 0 0 2px var(--background-modifier-border-focus);
+}
+
+.praxis-welcome-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-m);
+  color: var(--interactive-accent);
+  background: var(--background-primary);
+}
+
+.praxis-welcome-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.praxis-welcome-name {
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.praxis-welcome-desc {
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-normal);
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.praxis-welcome-modal .praxis-welcome-foot {
+  margin: var(--size-4-4) 0 0;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+/* The short syntax list (0.9.4) */
+.praxis-syntax-modal {
+  --dialog-width: 560px;
+}
+
+.praxis-syntax-modal .praxis-syntax-intro {
+  margin: 0 0 var(--size-4-2);
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
+
+.praxis-syntax-modal .praxis-syntax-list {
+  margin: 0;
+}
+
+.praxis-syntax-row {
+  padding: var(--size-4-2) 0;
+}
+
+.praxis-syntax-row + .praxis-syntax-row {
+  border-top: var(--border-width) solid var(--background-modifier-border);
+}
+
+.praxis-syntax-row dt {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--size-2-2) var(--size-4-3);
+}
+
+.praxis-syntax-row .praxis-syntax-name {
+  min-width: 120px;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
+}
+
+.praxis-syntax-row dd {
+  margin: var(--size-2-1) 0 0;
+  font-size: var(--font-ui-small);
+  line-height: 1.5;
+  color: var(--text-muted);
+}
+
+.praxis-syntax-row dd code {
+  white-space: nowrap;
+}
+
+.praxis-syntax-modal .praxis-syntax-more {
+  margin: var(--size-4-3) 0 0;
+  font-size: var(--font-ui-small);
+  color: var(--text-muted);
+}
