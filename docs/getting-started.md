@@ -2,6 +2,8 @@
 
 Six small steps, about five minutes. You need Praxis [installed and turned on](../README.md#install).
 
+https://github.com/user-attachments/assets/53d7e102-1d9c-4145-808b-c424dd1b1875
+
 ## 1. Write your first task
 
 In any note, type:
