@@ -6,6 +6,8 @@
 
 Praxis is a task and project manager for Obsidian. Write tasks in plain words in any note, then see them on a calendar, a timeline, project cards and lists. Each task stays a line of text in your own notes.
 
+New to Praxis? [Start here](docs/getting-started.md).
+
 ## Add tasks from anywhere
 
 - **In any note.** Type `- [ ] Call the joiner tomorrow 2pm` on a new line and Praxis fills in the date.
