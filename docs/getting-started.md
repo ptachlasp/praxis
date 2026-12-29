@@ -2,8 +2,6 @@
 
 Six small steps, about five minutes. You need Praxis [installed and turned on](../README.md#install).
 
-Rather watch? [The same steps in a two-minute video](getting-started.mp4) (no sound).
-
 ## 1. Write your first task
 
 In any note, type:
