@@ -12,9 +12,9 @@ import { isClosed } from "../task/types";
 import { addLineToNote, dailyNotePath } from "./dailyNotes";
 import type { ReminderHost } from "./reminders";
 
-/** What the inbox needs from the plugin: the note a new task goes into, for a day. */
+/** What the inbox needs from the plugin: the note a new task goes into, for its project and day. */
 interface InboxHost extends ReminderHost {
-  taskNote(date: string): Promise<TFile>;
+  noteFor(line: string, date: string): Promise<{ file: TFile; heading: string }>;
 }
 
 export class PhoneInbox {
@@ -57,9 +57,9 @@ export class PhoneInbox {
         if (!entry) continue; // not ours: leave it
         try {
           if (entry.type === "task") {
-            const note = await this.host.taskNote(entry.added);
+            const { file: note, heading } = await this.host.noteFor(entry.lines[0], entry.added);
             if (!(await this.isAdded(entry.id, entry.added, note))) {
-              await addLineToNote(app, note, withBlockId(entry.lines, entry.id).join("\n"), settings.dailyHeading);
+              await addLineToNote(app, note, withBlockId(entry.lines, entry.id).join("\n"), heading);
               done.added++;
             }
           } else {

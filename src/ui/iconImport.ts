@@ -63,8 +63,8 @@ export async function importFile(app: App, file: File, wanted: () => boolean): P
 }
 
 /**
- * Fetches an image from the web, once, and saves a small copy in the vault. This is the only place
- * where Praxis uses the network; it runs only when someone presses Use on an address they gave.
+ * Fetches an image from the web, once, and saves a small copy in the vault. It runs only when
+ * someone presses Use on an address they gave. The one other place Praxis uses the network is obsidian/calendars.ts.
  */
 export async function importUrl(app: App, text: string, wanted: () => boolean): Promise<string | null> {
   const at = checkImageUrl(text);

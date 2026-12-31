@@ -27,6 +27,8 @@ Day, week, month and agenda. Drag a task to move it, or pull its edge to make it
 
 ![A task dragged to a new day and made longer in the week view, then the month and agenda](docs/images/calendar.gif)
 
+You can also see events from Google Calendar, Apple Calendar and others beside your tasks. Praxis only reads them. See [how to add a calendar](docs/calendars.md).
+
 ### Timeline view
 
 All your projects stacked on one page, where you can scroll days, weeks or months into the future. Spot the bottlenecks and move tasks to quieter periods.
@@ -110,27 +112,31 @@ Then open Settings → Praxis → General and press **Add sample pages**. You ge
 
 ### Install it by hand
 
-1. Download `praxis-0.9.4.zip` from the [latest release](https://github.com/ptachlasp/praxis/releases/latest).
+1. Download `praxis-0.9.5.zip` from the [latest release](https://github.com/ptachlasp/praxis/releases/latest).
 2. Unzip it into your vault's `.obsidian/plugins` folder, so that you have `.obsidian/plugins/praxis/main.js`. The `.obsidian` folder is hidden on most computers.
 3. Restart Obsidian, then turn Praxis on under Settings → Community plugins.
 
 ## Settings worth knowing
 
-- **Where Quick Task puts tasks:** the daily note, or one note you choose.
+- **Where Quick Task puts tasks:** the project's note (the daily note if there's no project), always the daily note, or one note you choose.
 - **Project tag:** the tag that makes a note a project (`project` unless you change it).
 - **Project template**, and the folder for new projects. Both follow the file if you rename or move it.
 - **Folders to leave out:** tasks and projects there don't show, and don't remind you.
 - **Praxis folder:** where Praxis keeps its own files (the phone app's notes, icons and backups). It's called `Praxis` unless you rename or move it.
+- **Your calendars:** events from Google, Apple and other calendars, shown beside your tasks.
 - **Your region:** the day the week starts on, 12 or 24-hour times, and how `11/12` is read.
 
 ## Privacy and network use
 
-Praxis works offline and sends nothing about you or your notes anywhere. It has no accounts, ads or tracking.
+Praxis sends nothing about you or your notes anywhere. It has no accounts, ads or tracking, and it works offline. It goes online for two things only, and only if you set them up:
 
-It goes online for one thing only: if you paste the web address of an image in the *Choose an icon* window and press Use, Praxis fetches that image, once, and keeps a small copy in the Praxis folder. As with opening any web page, that site can see the request.
+- **Your calendars.** If you add a calendar in Settings → Praxis → Calendar, Praxis fetches it from the address you gave when Obsidian opens, about every 30 minutes while it's open, and when you run *Refresh calendars*. It never writes to your calendar. The address works like a password, so it's kept in Obsidian's secret storage on that device, not in your notes or in Praxis's settings. The last copy of the calendar is kept on the device too, outside your vault. Removing the calendar deletes both.
+- **A project icon from the web.** If you paste the address of an image in the *Choose an icon* window and press Use, Praxis fetches it once and keeps a small copy in the Praxis folder.
 
-- It accepts only `https` addresses, and refuses ones on your own computer or local network.
-- Obsidian gives plugins no way to refuse a redirect or to stop a very large download early. So use addresses of sites you trust, or save the image and upload it instead.
+As with opening any web page, those sites can see the request. For both:
+
+- Praxis accepts only `https` addresses (a calendar's `webcal` address is opened as `https`), and refuses ones on your own computer or local network.
+- Obsidian gives plugins no way to refuse a redirect or to stop a very large download early. So use addresses of sites you trust.
 
 Praxis changes your notes when you add, edit or tick a task, change a project, or bring in tasks from the phone app. When you leave a task line you've just typed, it also writes the date out its own way (you can undo that, or switch it off). Clearing up old tasks and migrating show you every change first, and keep a backup.
 
@@ -145,5 +151,7 @@ See [Developing Praxis](docs/developing.md).
 ## Licence
 
 [MIT](LICENSE)
+
+Praxis includes two libraries: [ical.js](https://github.com/kewisch/ical.js), which reads calendars, under the [Mozilla Public License 2.0](https://mozilla.org/MPL/2.0/), and [yaml](https://github.com/eemeli/yaml), under the ISC licence. Both are used unchanged. Their notices are at the top of `main.js`.
 
 ![Praxis logo](docs/images/praxis-logo.png)

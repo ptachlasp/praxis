@@ -16,6 +16,9 @@ import {
   timedToAllDay,
 } from "../calendar/drag";
 import { buildEvents, CalEvent } from "../calendar/events";
+import { AnyItem, feedEventsOn, FeedEvent, feedTime, feedWhen, isFeedEvent } from "../calendar/items";
+import { colourValue } from "./colours";
+import { FeedEventModal } from "./calendarModals";
 import { CalendarMode, eventsByDay, firstShownDay, weekIndex, layoutDay, monthInView, monthWindow, packLanes, phoneMonthChips, rangeFor, stepAnchor, switchAnchor, shortTitleFor, titleFor, topWeekFor, edgeScrollStep } from "../calendar/layout";
 import { IndexedTask } from "../model/types";
 import { isHeldUp } from "../model/sequence";
@@ -28,7 +31,7 @@ import { showTaskMenu } from "./taskMenu";
 import { addViewOptions, barButton, floatingAdd, renderViewBar } from "./viewBar";
 import { slideIn, swipeSideways } from "./swipe";
 import { Schedule, TaskPatch } from "../task/types";
-import { FilterBar } from "./filterBar";
+import { FilterPopover } from "./filterPopover";
 import { groupBox, handleLinks, onMiddleClick, openAt, projectColour, renderErrors, renderTask } from "./render";
 import type PraxisPlugin from "../main";
 
@@ -85,6 +88,18 @@ const MODES: CalendarMode[] = ["day", "week", "month", "agenda"];
 /** Drags in the month view, which scrolls by itself near its edges (0.8.12). */
 const MONTH_DRAGS = new Set<string>(["month", "month-end", "month-start", "create-month"]);
 
+/**
+ * Keeps the time in a week block whole (0.9.5). Where a title on two lines pushes it out of the block,
+ * the title goes to one line; where there's still no room, the time isn't shown.
+ */
+function fitTimes(grid: HTMLElement): void {
+  const cut = (blocks: HTMLElement[]) => blocks.filter((b) => b.scrollHeight > b.clientHeight);
+  const timed = Array.from(grid.querySelectorAll<HTMLElement>(".praxis-cal-event")).filter((b) => b.querySelector(":scope > .praxis-cal-time"));
+  const first = cut(timed);
+  first.forEach((b) => b.addClass("is-one-line"));
+  cut(first).forEach((b) => b.addClass("has-no-time"));
+}
+
 export class CalendarView extends ItemView {
   /** View options in Obsidian's ⋮ menu for the tab (0.7.10), as in the toolbar. */
   onPaneMenu(menu: Menu, source: string): void {
@@ -96,7 +111,7 @@ export class CalendarView extends ItemView {
   private anchor: string;
   private bodyEl!: HTMLElement;
   private toolbarEl!: HTMLElement;
-  private filterWrap!: HTMLElement;
+  private filter!: FilterPopover;
   private hourHeight = 48;
   private scrollTop: number | null = null;
   /** 0.8.8: the all-day strip opened with "+N more". */
@@ -178,20 +193,22 @@ export class CalendarView extends ItemView {
     if (this.plugin.settings.calendarOpensIn !== "last") this.plugin.settings.calendarMode = this.plugin.settings.calendarOpensIn;
     if (Platform.isPhone && this.mode === "week") this.plugin.settings.calendarMode = "day";
     this.toolbarEl = root.createDiv({ cls: "praxis-toolbar" });
-    this.filterWrap = root.createDiv({ cls: "praxis-cal-filter" });
-    new FilterBar(this.app, this.filterWrap, this.plugin.filterStore("calendar"), () => this.render(), "Filter, e.g. project is Survey");
-    // The filter starts folded away; the filter button shows when one is set.
-    this.filterWrap.addClass("is-hidden");
+    this.filter = new FilterPopover(this.app, root, this.plugin.filterStore("calendar"), () => this.render(), "Filter, e.g. project is Survey", () => this.drawFeedChips());
     this.bodyEl = root.createDiv({ cls: "praxis-cal-body" });
     if (Platform.isPhone) swipeSideways(this.bodyEl, () => this.mode === "day" || this.mode === "agenda", (dir, from) => this.swipeTo(dir, from));
     handleLinks(this.app, this.bodyEl, () => "");
     // Phones: a floating "+" adds a task on the day in view (or picked in the month), else today.
-    floatingAdd(this.app, root, () => {
+    const add = floatingAdd(this.app, root, () => {
       const date = this.mode === "day" ? this.anchor : this.mode === "month" && Platform.isPhone ? this.phoneSelected() : undefined;
       if (date) this.plugin.quickAddAt({ date });
       else this.plugin.quickAdd();
     });
+    const showAdd = () => add?.toggleClass("is-off", !this.plugin.settings.phoneTaskButton);
+    showAdd();
+    this.registerEvent(this.plugin.index.on("changed", showAdd));
     this.registerEvent(this.plugin.index.on("changed", () => this.render()));
+    // Outside calendars (0.9.5): read again, added, or switched on and off.
+    if (this.plugin.calendars) this.registerEvent(this.plugin.calendars.on("changed", () => this.render()));
     this.registerDomEvent(window, "pointermove", (e) => {
       this.onPointerMove(e);
       if (this.drag?.started && MONTH_DRAGS.has(this.drag.kind)) {
@@ -244,6 +261,7 @@ export class CalendarView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.filter?.destroy();
     this.resizeObserver?.disconnect();
     this.stopAutoScroll();
     this.plugin.memory.calendarAnchor = this.anchor;
@@ -320,12 +338,8 @@ export class CalendarView extends ItemView {
         // 0.8.10: the day and agenda copy what they show, as Markdown.
         if (this.canCopy()) barButton(right, "copy", null, "Copy these tasks", () => this.copyShown()).addClass("praxis-copy-tasks");
         barButton(right, "search", null, "Search tasks", () => this.plugin.searchTasks()).addClass("praxis-search-button");
-        const filter = barButton(right, "filter", null, "Filter", () => {
-          this.filterWrap.toggleClass("is-hidden", !this.filterWrap.hasClass("is-hidden"));
-          // In the agenda the filter opens in the right-hand column, which may need to appear.
-          if (this.mode === "agenda" && !Platform.isPhone) this.render();
-        });
-        if (this.query().trim()) filter.addClass("is-active");
+        const filter = barButton(right, "filter", null, "Filter", () => this.filter.toggle());
+        this.filter.drawButton(filter, !!this.query().trim() || !!this.plugin.settings.calendars?.some((f) => f.hidden));
       },
     });
   }
@@ -456,6 +470,91 @@ export class CalendarView extends ItemView {
     if (!this.applied && this.leaf.view === this) this.applyMode(mode, anchor);
   }
 
+  // ───────────────────────── outside calendars (0.9.5) ─────────────────────────
+
+  private feedEvents(from: string, to: string): FeedEvent[] {
+    return this.plugin.calendars?.between(from, to) ?? [];
+  }
+
+  /** In the filter box: a chip for each calendar, to show or hide its events. */
+  private drawFeedChips(): void {
+    const box = this.filter?.extra;
+    const calendars = this.plugin.calendars;
+    if (!box || !calendars) return;
+    box.empty();
+    if (!this.filter.isOpen || !calendars.feeds.length) return;
+    const row = box.createDiv({ cls: "praxis-tl-statuses praxis-feed-chips" });
+    row.createSpan({ cls: "praxis-tl-statuses-label", text: "Calendars" });
+    for (const f of calendars.feeds) {
+      // Nothing to show or hide until this device has its address.
+      const here = calendars.hasAddress(f.id);
+      const on = here && !f.hidden;
+      const b = row.createEl("button", { cls: `praxis-tl-status${on ? " is-active" : ""}`, text: f.name, attr: { type: "button" } });
+      b.disabled = !here;
+      if (here) b.setAttr("aria-pressed", String(on));
+      else b.setAttr("aria-label", `${f.name}: not set up on this device. Add its address in Settings → Praxis → Calendar.`);
+      chip(b, "grey");
+      b.style.setProperty("--praxis-chip-colour", colourValue(f.colour) ?? "var(--text-muted)");
+      b.addEventListener("click", () => void calendars.setHidden(f.id, on));
+    }
+  }
+
+  /** Draws an outside event inside its block, bar or line: a dot in its calendar's colour and its title. No tick box. */
+  private drawFeedEvent(el: HTMLElement, e: FeedEvent, line: HTMLElement = el): void {
+    el.addClass("is-feed");
+    el.style.setProperty("--praxis-event-colour", this.feedColour(e));
+    el.dataset.key = e.key;
+    line.createSpan({ cls: "praxis-feed-dot" });
+    line.createSpan({ cls: "praxis-cal-label", text: e.title });
+    this.bindFeedEvent(el, e);
+  }
+
+  private feedColour(e: FeedEvent): string {
+    return colourValue(this.plugin.settings.calendars.find((f) => f.id === e.feed)?.colour) ?? "var(--text-muted)";
+  }
+
+  private feedName(e: FeedEvent): string {
+    return this.plugin.settings.calendars.find((f) => f.id === e.feed)?.name ?? "";
+  }
+
+  /** A click, or Enter, shows the event. It can't be moved, ticked or changed. */
+  private bindFeedEvent(el: HTMLElement, e: FeedEvent): void {
+    el.setAttr("role", "button");
+    el.setAttr("tabindex", "0");
+    el.setAttr("aria-label", `${e.title}, ${feedWhen(e)}, ${this.feedName(e)}`);
+    const open = () => new FeedEventModal(this.app, e, this.feedName(e), this.feedColour(e)).open();
+    el.addEventListener("click", (ev) => {
+      ev.stopPropagation();
+      if (this.suppressClick) {
+        this.suppressClick = false;
+        return;
+      }
+      open();
+    });
+    el.addEventListener("keydown", (ev) => {
+      if (ev.key !== "Enter" && ev.key !== " ") return;
+      ev.preventDefault();
+      open();
+    });
+  }
+
+  /** Outside events at the top of a day in the agenda. */
+  private renderFeedRows(card: HTMLElement, events: FeedEvent[]): void {
+    if (!events.length) return;
+    const ul = card.createEl("ul", { cls: "praxis-feed-list" });
+    for (const e of events) {
+      const li = ul.createEl("li", { cls: "praxis-feed-row" });
+      li.style.setProperty("--praxis-event-colour", this.feedColour(e));
+      li.dataset.key = e.key;
+      li.createSpan({ cls: "praxis-feed-dot" });
+      const body = li.createDiv({ cls: "praxis-feed-body" });
+      body.createDiv({ cls: "praxis-feed-title", text: e.title });
+      body.createDiv({ cls: "praxis-feed-meta", text: [this.feedName(e), e.location.split("\n")[0]].filter(Boolean).join(" · ") });
+      li.createDiv({ cls: "praxis-feed-time", text: feedTime(e) });
+      this.bindFeedEvent(li, e);
+    }
+  }
+
   // ───────────────────────── rendering ─────────────────────────
 
   private render(): void {
@@ -479,10 +578,6 @@ export class CalendarView extends ItemView {
     this.renderToolbar(titleFor(this.mode, range, this.anchor), Platform.isPhone ? shortTitleFor(this.mode, range, this.anchor, Number(todayISO().slice(0, 4))) : undefined);
     const scroller = body.querySelector(".praxis-cal-scroll");
     if (scroller && this.scrollTop !== null && scroller.clientHeight > 0) this.scrollTop = scroller.scrollTop;
-    // The desktop agenda keeps the filter panel in its right-hand column (0.7.12). Between draws that
-    // column stays in place, so typing in the filter isn't interrupted; other views put it back
-    // under the toolbar.
-    const filterInAgenda = this.mode === "agenda" && !Platform.isPhone;
     // A redraw of the same agenda (a tick, an edit) keeps every column where it was scrolled to.
     const agendaKey = `${this.anchor}|${settings.agendaDays}`;
     const top = (sel: string) => body.querySelector<HTMLElement>(sel)?.scrollTop ?? 0;
@@ -491,28 +586,24 @@ export class CalendarView extends ItemView {
         ? { body: body.scrollTop, rail: top(".praxis-agenda-rail"), picker: top(".praxis-agenda-picker") }
         : null;
     this.agendaKey = this.mode === "agenda" ? agendaKey : "";
-    if (filterInAgenda && body.contains(this.filterWrap)) emptyExcept(body, this.filterWrap);
-    else {
-      if (this.filterWrap.parentElement !== this.contentEl) this.contentEl.insertBefore(this.filterWrap, body);
-      body.empty();
-    }
+    body.empty();
     body.className = `praxis-cal-body is-${this.mode}`;
     if (!this.plugin.index.ready) {
-      if (filterInAgenda && body.contains(this.filterWrap)) this.contentEl.insertBefore(this.filterWrap, body);
-      body.empty();
       body.createDiv({ cls: "praxis-empty", text: "Praxis is reading your tasks…" });
       return;
     }
     const host = this.plugin.host();
     const ctx = { today: host.today, model: host.model };
     const query = parseQuery(this.query(), ctx);
-    renderErrors(body, query);
+    renderErrors(this.filter.problemsIn(body), query);
     const tasks = host.model.tasks.filter((t) => query.filters.every((f) => f.test(t)));
     const events = buildEvents(tasks, range.start, range.end, { showDone: settings.calendarShowDone });
-    if (this.mode === "month" && Platform.isPhone) this.renderPhoneMonth(body, range.days, events, query, tasks);
-    else if (this.mode === "month") this.renderMonth(body, range.days, events);
+    const feed = this.feedEvents(range.start, range.end);
+    this.drawFeedChips();
+    if (this.mode === "month" && Platform.isPhone) this.renderPhoneMonth(body, range.days, events, feed, query, tasks);
+    else if (this.mode === "month") this.renderMonth(body, range.days, [...events, ...feed]);
     else if (this.mode === "agenda") {
-      this.renderAgenda(body, range.days, events, query, tasks);
+      this.renderAgenda(body, range.days, events, feed, query, tasks);
       if (agendaScroll) {
         const put = (sel: string, y: number) => {
           const el = body.querySelector<HTMLElement>(sel);
@@ -525,7 +616,7 @@ export class CalendarView extends ItemView {
     }
     else {
       if (Platform.isPhone && this.mode === "day") this.renderWeekStrip(body);
-      this.renderGrid(body, range.days, events);
+      this.renderGrid(body, range.days, [...events, ...feed]);
     }
     if (this.flashKeys.length) {
       const found = this.flashKeys.flatMap((k) => Array.from(body.querySelectorAll<HTMLElement>(`[data-key="${CSS.escape(k)}"]`)));
@@ -606,7 +697,7 @@ export class CalendarView extends ItemView {
     });
   }
 
-  private renderGrid(body: HTMLElement, days: string[], events: CalEvent[]): void {
+  private renderGrid(body: HTMLElement, days: string[], events: AnyItem[]): void {
     const settings = this.plugin.settings;
     const today = todayISO();
     const wrap = body.createDiv({ cls: "praxis-cal-grid" });
@@ -693,12 +784,14 @@ export class CalendarView extends ItemView {
       if (l.lane >= shown) continue;
       const e = l.event;
       const chip = lanesEl.createDiv({ cls: `praxis-cal-chip is-${e.kind}` });
-      this.decorate(chip, e);
+      if (isFeedEvent(e)) this.drawFeedEvent(chip, e);
+      else this.decorate(chip, e);
       if (l.clippedStart) chip.addClass("is-clipped-start");
       if (l.clippedEnd) chip.addClass("is-clipped-end");
       chip.style.left = `calc(${(l.from / days.length) * 100}% + 2px)`;
       chip.style.width = `calc(${((l.to - l.from + 1) / days.length) * 100}% - 4px)`;
       chip.style.top = `${l.lane * LANE_HEIGHT + 3}px`;
+      if (isFeedEvent(e)) continue;
       this.checkbox(chip, e);
       if (e.kind === "deadline") chip.createSpan({ cls: "praxis-cal-flag", text: "⚑" });
       chip.createSpan({ cls: "praxis-cal-label", text: this.label(e) });
@@ -758,7 +851,7 @@ export class CalendarView extends ItemView {
       for (const p of layoutDay(dayEvents)) {
         const e = p.event;
         const block = el.createDiv({ cls: "praxis-cal-event" });
-        this.decorate(block, e);
+        if (!isFeedEvent(e)) this.decorate(block, e);
         block.style.top = `${(e.start! / 60) * this.hourHeight}px`;
         const blockHeight = Math.max(((e.end! - e.start!) / 60) * this.hourHeight - 2, 16);
         block.style.height = `${blockHeight}px`;
@@ -768,6 +861,12 @@ export class CalendarView extends ItemView {
         block.style.left = `calc(${(p.column / p.columns) * 100}% + 2px)`;
         block.style.width = `calc(${100 / p.columns}% - 4px)`;
         const top = block.createDiv({ cls: "praxis-cal-event-top" });
+        if (isFeedEvent(e)) {
+          this.drawFeedEvent(block, e, top);
+          if (single) top.createDiv({ cls: "praxis-cal-time", text: feedTime(e) });
+          else if (e.end! - e.start! >= 45) block.createDiv({ cls: "praxis-cal-time", text: feedTime(e) });
+          continue;
+        }
         this.checkbox(top, e);
         top.createSpan({ cls: "praxis-cal-label", text: this.label(e) });
         // A step's badge goes on the title's row, so it never pushes the title down.
@@ -800,6 +899,7 @@ export class CalendarView extends ItemView {
         gutter.querySelectorAll<HTMLElement>(".praxis-cal-hour").forEach((h) => h.toggleClass("is-under-now", Math.abs(parseFloat(h.style.top) - y) < 18));
       }
     }
+    fitTimes(grid);
 
     // A little above the first working hour, so its label isn't cut off. Until the tab has its
     // real size (a new tab is drawn before Obsidian lays it out), nothing can scroll, so the
@@ -904,7 +1004,7 @@ export class CalendarView extends ItemView {
     }
   }
 
-  private renderMonth(body: HTMLElement, days: string[], events: CalEvent[]): void {
+  private renderMonth(body: HTMLElement, days: string[], events: AnyItem[]): void {
     const today = todayISO();
     const grid = body.createDiv({ cls: "praxis-cal-month is-endless" });
     weekOrder(DAY_NAMES).forEach((name, i) => {
@@ -978,12 +1078,14 @@ export class CalendarView extends ItemView {
         }
         const e = l.event;
         const bar = overlay.createDiv({ cls: "praxis-cal-month-bar" });
-        this.decorate(bar, e);
+        if (isFeedEvent(e)) this.drawFeedEvent(bar, e);
+        else this.decorate(bar, e);
         if (l.clippedStart) bar.addClass("is-clipped-start");
         if (l.clippedEnd) bar.addClass("is-clipped-end");
         bar.style.left = `calc(${(l.from / 7) * 100}% + 3px)`;
         bar.style.width = `calc(${((l.to - l.from + 1) / 7) * 100}% - 6px)`;
         bar.style.top = `${l.lane * MONTH_LANE}px`;
+        if (isFeedEvent(e)) continue;
         this.checkbox(bar, e);
         bar.createSpan({ cls: "praxis-cal-label", text: this.label(e) });
         this.bindItem(bar, e, "month");
@@ -1009,6 +1111,10 @@ export class CalendarView extends ItemView {
         const shown = fits ? list : list.slice(0, Math.max(0, maxItems - 1));
         for (const e of shown) {
           const item = cell.createDiv({ cls: `praxis-cal-month-item is-${e.kind}` });
+          if (isFeedEvent(e)) {
+            this.drawFeedEvent(item, e);
+            continue;
+          }
           this.decorate(item, e);
           this.checkbox(item, e);
           // No times in Month (0.9.3): every task looks the same, still in time order.
@@ -1037,7 +1143,7 @@ export class CalendarView extends ItemView {
     this.onMonthScroll(false);
   }
 
-  private renderAgenda(body: HTMLElement, days: string[], events: CalEvent[], query: Query, tasks: IndexedTask[]): void {
+  private renderAgenda(body: HTMLElement, days: string[], events: CalEvent[], feed: FeedEvent[], query: Query, tasks: IndexedTask[]): void {
     const host = this.plugin.host();
     const settings = this.plugin.settings;
     const today = todayISO();
@@ -1049,22 +1155,16 @@ export class CalendarView extends ItemView {
       this.renderPhoneOverdue(list, days, tasks, host, today);
     } else {
       // Desktop and tablets (0.7.12): the date picker on the left, the agenda in the middle, and the
-      // filter, overdue tasks and deadlines on the right. Two pills above the days show or hide the
+      // overdue tasks and deadlines on the right. Two pills above the days show or hide the
       // side columns at any width; until one is clicked they show from 1000px wide.
-      // The layout and the right-hand column may have been kept from the last draw, holding the
-      // filter panel (moving a focused box would lose the cursor).
-      const layout = body.querySelector<HTMLElement>(":scope > .praxis-agenda-layout") ?? body.createDiv({ cls: "praxis-agenda-layout" });
-      for (const el of Array.from(body.children)) if (el !== layout) body.insertBefore(el, layout);
-      const side = layout.querySelector<HTMLElement>(":scope > .praxis-agenda-rail") ?? layout.createEl("aside", { cls: "praxis-agenda-rail" });
-      side.setAttr("aria-label", "Filter, overdue and deadlines");
-      if (this.filterWrap.parentElement !== side) side.prepend(this.filterWrap);
+      const layout = body.createDiv({ cls: "praxis-agenda-layout" });
+      const side = layout.createEl("aside", { cls: "praxis-agenda-rail", attr: { "aria-label": "Overdue and deadlines" } });
       const width = body.clientWidth || this.lastWidth;
       this.agendaWide = agendaBand(width);
-      const filterOpen = !this.filterWrap.hasClass("is-hidden");
-      const cols = agendaColumns(width, settings.agendaShowPicker, settings.agendaShowSide, filterOpen, { picker: !!settings.agendaNarrowPicker, side: !!settings.agendaNarrowSide });
+      const cols = agendaColumns(width, settings.agendaShowPicker, settings.agendaShowSide, { picker: !!settings.agendaNarrowPicker, side: !!settings.agendaNarrowSide });
       layout.toggleClass("is-stacked", cols.stacked);
       layout.toggleClass("has-picker", cols.picker);
-      layout.toggleClass("has-side", cols.column);
+      layout.toggleClass("has-side", cols.side);
       body.toggleClass("is-details-shown", !!settings.agendaDetails);
       const picker = layout.createEl("aside", { cls: "praxis-agenda-picker", attr: { "aria-label": "Date picker" } });
       layout.insertBefore(picker, layout.firstChild);
@@ -1074,7 +1174,6 @@ export class CalendarView extends ItemView {
       const deadlinesLeft = cols.picker && !cols.stacked;
       if (cols.picker) this.renderDatePicker(picker, days, tasks);
       if (deadlinesLeft) this.renderDeadlines(picker, tasks);
-      side.toggleClass("is-lists-hidden", !cols.side);
       if (cols.side) this.renderAgendaRail(side, tasks, !deadlinesLeft);
       this.renderAgendaPills(list, tasks, today, cols);
     }
@@ -1086,9 +1185,10 @@ export class CalendarView extends ItemView {
       // Highest priority first unless the filter says "sort by"; "group by" adds subheadings.
       const groups = agendaDay(dayEvents, query);
       // Days with tasks are listed, and today always, so there's somewhere to add one.
-      if (!groups.length && date !== today) continue;
+      const outside = feedEventsOn(feed, days, date);
+      if (!groups.length && !outside.length && date !== today) continue;
       any = true;
-      this.renderDayCard(list, date, groups, host, year, today);
+      this.renderDayCard(list, date, groups, outside, host, year, today);
     }
     if (!any) list.createDiv({ cls: "praxis-empty", text: `Nothing in the next ${days.length === 1 ? "day" : `${days.length} days`}.` });
   }
@@ -1156,7 +1256,7 @@ export class CalendarView extends ItemView {
   }
 
   /** One day as a card: its heading (opens the day; + adds a task) and its tasks, grouped. */
-  private renderDayCard(list: HTMLElement, date: string, groups: ReturnType<typeof agendaDay>, host: ReturnType<PraxisPlugin["host"]>, year: number, today: string): void {
+  private renderDayCard(list: HTMLElement, date: string, groups: ReturnType<typeof agendaDay>, outside: FeedEvent[], host: ReturnType<PraxisPlugin["host"]>, year: number, today: string): void {
     // Each day is a card.
     const card = list.createDiv({ cls: "praxis-cal-agenda-card" });
     if (date === today) card.addClass("is-today");
@@ -1172,7 +1272,8 @@ export class CalendarView extends ItemView {
     const add = heading.createEl("button", { cls: "praxis-agenda-add clickable-icon", attr: { "aria-label": `Add a task on ${humanDate(date, year)}` } });
     setIcon(add, "plus");
     add.addEventListener("click", () => this.plugin.quickAddAt({ date }));
-    if (!groups.length) card.createDiv({ cls: "praxis-empty is-small", text: "Nothing yet." });
+    this.renderFeedRows(card, outside);
+    if (!groups.length && !outside.length) card.createDiv({ cls: "praxis-empty is-small", text: "Nothing yet." });
     for (const group of groups) {
       const box = groupBox(card, group.headings);
       if (group.headings.length) box.createDiv({ cls: "praxis-group-heading is-level-2 praxis-cal-agenda-group", text: group.headings.join(" · ") });
@@ -1243,7 +1344,7 @@ export class CalendarView extends ItemView {
    * 1st (the week after, when the 1st is a weekend). The picked day's tasks are in a panel at the
    * bottom that peeks out and pulls up over the weeks. A tap picks a day; a second tap opens the panel.
    */
-  private renderPhoneMonth(body: HTMLElement, days: string[], events: CalEvent[], query: Query, tasks: IndexedTask[]): void {
+  private renderPhoneMonth(body: HTMLElement, days: string[], events: CalEvent[], feed: FeedEvent[], query: Query, tasks: IndexedTask[]): void {
     const today = todayISO();
     const picked = this.phoneSelected();
     this.phoneTasks = tasks;
@@ -1259,7 +1360,7 @@ export class CalendarView extends ItemView {
     this.monthRow = rowHeight;
     // As many chip lanes as the row has room for, under the day number and above "+N".
     const lanes = Math.max(1, Math.min(PHONE_LANES, Math.floor((rowHeight - 24 - 16) / 19)));
-    const { chips, hidden } = phoneMonthChips(days, events, lanes);
+    const { chips, hidden } = phoneMonthChips<AnyItem>(days, [...events, ...feed], lanes);
     const weeks = days.length / 7;
     const month = this.anchor.slice(0, 7);
 
@@ -1300,11 +1401,17 @@ export class CalendarView extends ItemView {
       const chip = grid.createDiv({ cls: "praxis-phone-chip", attr: { "aria-hidden": "true", "data-key": e.key, "data-date": e.date } });
       chip.style.gridArea = `${c.row + 1} / ${c.col + 1} / auto / span ${c.span}`;
       chip.style.setProperty("--praxis-lane", String(c.lane));
-      const colour = this.colourOf(e);
+      const colour = isFeedEvent(e) ? undefined : this.colourOf(e);
       if (colour) setProjectColour(chip, colour, "--praxis-event-colour");
       chip.toggleClass("is-start", c.startsHere);
       chip.toggleClass("is-end", c.endsHere);
       chip.toggleClass("is-span", c.span > 1 || !c.startsHere || !c.endsHere);
+      if (isFeedEvent(e)) {
+        chip.addClass("is-feed");
+        chip.style.setProperty("--praxis-event-colour", this.feedColour(e));
+        chip.createSpan({ cls: "praxis-phone-chip-text", text: e.title });
+        continue;
+      }
       if (e.closed) chip.addClass("is-done");
       if (e.ghost) chip.addClass("is-ghost");
       if (e.kind === "deadline") chip.addClass("is-deadline");
@@ -1519,13 +1626,18 @@ export class CalendarView extends ItemView {
     // A deadline on a day the task is planned anyway is listed once.
     const events = all.filter((e) => e.kind !== "deadline" || !all.some((x) => x !== e && x.task === e.task));
     const open = events.filter((e) => !e.closed).length;
+    const outside = feedEventsOn(this.feedEvents(date, date), [date], date);
+    const counts = [
+      events.length ? `${open} ${open === 1 ? "task" : "tasks"}${events.length > open ? `, ${events.length - open} done` : ""}` : "",
+      outside.length ? `${outside.length} ${outside.length === 1 ? "event" : "events"}` : "",
+    ].filter(Boolean);
     sheet.querySelector(".praxis-phone-sheet-title")?.setText(date === today ? `Today, ${humanDate(date, year)}` : humanDate(date, year));
-    sheet.querySelector(".praxis-phone-sheet-count")?.setText(events.length ? `${open} ${open === 1 ? "task" : "tasks"}${events.length > open ? `, ${events.length - open} done` : ""}` : "Nothing planned");
+    sheet.querySelector(".praxis-phone-sheet-count")?.setText(counts.join(" · ") || "Nothing planned");
     const body = sheet.querySelector<HTMLElement>(".praxis-phone-sheet-body");
     if (!body) return;
     body.empty();
     const under = body.createDiv({ cls: "praxis-cal-agenda praxis-phone-month-day" });
-    this.renderDayCard(under, date, agendaDay(events, query), host, year, today);
+    this.renderDayCard(under, date, agendaDay(events, query), outside, host, year, today);
   }
 
   /** The day view on a phone: the week's days in a strip above, with a dot on days that have tasks. */
@@ -1871,6 +1983,7 @@ export class CalendarView extends ItemView {
   }
 
   private setTimeLabel(block: HTMLElement, start: number, end: number): void {
+    block.removeClass("has-no-time");
     let label = block.querySelector(".praxis-cal-time");
     if (!label) label = block.createDiv({ cls: "praxis-cal-time" });
     label.textContent = `${showTime(start)}–${showTime(end % 1440)}`;
@@ -1992,16 +2105,6 @@ export class CalendarView extends ItemView {
 export type { Schedule, IndexedTask };
 
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-
-/** Empties `root` except for `keep` and the elements that hold it, which stay where they are. */
-export function emptyExcept(root: HTMLElement, keep: HTMLElement): void {
-  let node: HTMLElement = keep;
-  while (node !== root && node.parentElement) {
-    const parent: HTMLElement = node.parentElement;
-    for (const child of Array.from(parent.childNodes)) if (child !== node) parent.removeChild(child);
-    node = parent;
-  }
-}
 
 /** Saturday or Sunday, whichever day the week starts on. */
 function isWeekend(date: string): boolean {

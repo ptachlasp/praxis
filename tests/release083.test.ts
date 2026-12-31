@@ -9,9 +9,8 @@ afterEach(reset);
 
 describe("0.8.3 narrow agenda", () => {
   it("is one column below 760px, sides off unless switched on there", () => {
-    expect(agendaColumns(600, true, true)).toEqual({ picker: false, side: false, column: false, stacked: true });
-    expect(agendaColumns(600, true, true, false, { picker: false, side: true })).toMatchObject({ side: true, column: true, stacked: true });
-    expect(agendaColumns(600, null, null, true).column).toBe(true);
+    expect(agendaColumns(600, true, true)).toEqual({ picker: false, side: false, stacked: true });
+    expect(agendaColumns(600, true, true, { picker: false, side: true })).toMatchObject({ side: true, stacked: true });
   });
   it("keeps the wide choices from 760px", () => {
     expect(agendaColumns(800, true, null)).toMatchObject({ picker: true, side: false, stacked: false });

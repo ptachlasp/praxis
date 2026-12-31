@@ -2,7 +2,7 @@ import { ItemView, setIcon, WorkspaceLeaf } from "obsidian";
 import { emptyResultHint, parseQuery, runQuery } from "../query/query";
 import { addDays } from "../task/datetime";
 import { segmented, Tone, toneColour } from "./controls";
-import { FilterBar } from "./filterBar";
+import { FilterPopover } from "./filterPopover";
 import { firstIcon } from "./viewBar";
 import { handleLinks, renderResult } from "./render";
 import { floatingAdd } from "./viewBar";
@@ -36,7 +36,7 @@ export function listQuery(tab: ListTab, today: string, upcomingDays: number): st
 export class ListsView extends ItemView {
   private bodyEl!: HTMLElement;
   private tabsEl!: HTMLElement;
-  private filterWrap!: HTMLElement;
+  private filter!: FilterPopover;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -55,18 +55,22 @@ export class ListsView extends ItemView {
     return "list-checks";
   }
 
+  async onClose(): Promise<void> {
+    this.filter?.destroy();
+  }
+
   async onOpen(): Promise<void> {
     const root = this.contentEl;
     root.empty();
     root.addClass("praxis-view", "praxis-lists-view");
     this.tabsEl = root.createDiv({ cls: "praxis-tabs" });
-    // The filter starts folded away; the small button beside the tabs opens it (lit when one is set).
-    this.filterWrap = root.createDiv({ cls: "praxis-lists-filter is-hidden" });
-    new FilterBar(this.app, this.filterWrap, this.plugin.filterStore("lists"), () => this.render(),
-      "Narrow the list, e.g. project is Survey");
+    this.filter = new FilterPopover(this.app, root, this.plugin.filterStore("lists"), () => this.render(), "Narrow the list, e.g. project is Survey");
     this.bodyEl = root.createDiv({ cls: "praxis-view-body" });
     handleLinks(this.app, this.bodyEl, () => "");
-    floatingAdd(this.app, root, () => this.plugin.quickAdd());
+    const add = floatingAdd(this.app, root, () => this.plugin.quickAdd());
+    const showAdd = () => add?.toggleClass("is-off", !this.plugin.settings.phoneTaskButton);
+    showAdd();
+    this.registerEvent(this.plugin.index.on("changed", showAdd));
     this.registerEvent(this.plugin.index.on("changed", () => this.render()));
     this.render();
   }
@@ -106,14 +110,8 @@ export class ListsView extends ItemView {
     search.addEventListener("click", () => this.plugin.searchTasks());
     const filter = this.tabsEl.createEl("button", { cls: "praxis-tab-filter clickable-icon", attr: { "aria-label": "Filter" } });
     setIcon(filter, "filter");
-    if (userQuery.trim()) filter.addClass("is-active");
-    if (!this.filterWrap.hasClass("is-hidden")) filter.addClass("is-open");
-    filter.addEventListener("click", () => {
-      const open = this.filterWrap.hasClass("is-hidden");
-      this.filterWrap.toggleClass("is-hidden", !open);
-      filter.toggleClass("is-open", open);
-      if (open) this.filterWrap.querySelector<HTMLTextAreaElement>("textarea")?.focus();
-    });
+    this.filter.drawButton(filter, !!userQuery.trim());
+    filter.addEventListener("click", () => this.filter.toggle());
 
     const el = this.bodyEl;
     el.empty();
@@ -138,6 +136,6 @@ export class ListsView extends ItemView {
         prog.createSpan({ cls: "praxis-progress-text", text: `${done} of ${total} done today` });
       }
     }
-    renderResult(host, el, query, result, this, { emptyText: empty, emptyHint: hint });
+    renderResult(host, el, query, result, this, { emptyText: empty, emptyHint: hint, errorsIn: this.filter.problemsIn(el) });
   }
 }

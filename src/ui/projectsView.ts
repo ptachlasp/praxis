@@ -7,7 +7,8 @@ import { parseQuery } from "../query/query";
 import { humanDate } from "../task/datetime";
 import { isClosed } from "../task/types";
 import { addViewOptions, barButton, renderSortButton, renderViewBar } from "./viewBar";
-import { FilterBar, NameModal } from "./filterBar";
+import { NameModal } from "./filterBar";
+import { FilterPopover } from "./filterPopover";
 import { projectStamp, stampButton } from "./iconPicker";
 import { progressMarks, projectProgress } from "../model/projectNote";
 import { groupKey, NO_GROUP } from "../model/projectGroups";
@@ -53,7 +54,7 @@ export class ProjectsView extends ItemView {
   /** Status groups the user has opened or closed, remembered across refreshes. */
   private groupOpen = new Map<string, boolean>();
   private toolbarEl!: HTMLElement;
-  private filterWrap!: HTMLElement;
+  private filter!: FilterPopover;
 
   constructor(
     leaf: WorkspaceLeaf,
@@ -80,16 +81,16 @@ export class ProjectsView extends ItemView {
     return "folder-kanban";
   }
 
+  async onClose(): Promise<void> {
+    this.filter?.destroy();
+  }
+
   async onOpen(): Promise<void> {
     const root = this.contentEl;
     root.empty();
     root.addClass("praxis-view", "praxis-projects-view");
     this.toolbarEl = root.createDiv({ cls: "praxis-toolbar praxis-projects-toolbar" });
-    this.filterWrap = root.createDiv({ cls: "praxis-cal-filter" });
-    new FilterBar(this.app, this.filterWrap, this.plugin.filterStore("projects"), () => this.render(),
-      "Filter, e.g. project status is not Waiting");
-    // The filter folds away until it's wanted (or in use).
-    this.filterWrap.toggleClass("is-hidden", !(this.plugin.settings.viewQueries.projects ?? "").trim());
+    this.filter = new FilterPopover(this.app, root, this.plugin.filterStore("projects"), () => this.render(), "Filter, e.g. project status is not Waiting");
     this.renderToolbar();
     this.listEl = root.createDiv({ cls: "praxis-view-body" });
     handleLinks(this.app, this.listEl, () => "");
@@ -136,8 +137,8 @@ export class ProjectsView extends ItemView {
         zoom.toggleClass("is-active", this.overview);
         renderSortButton(right, this.plugin, { order: true, grouping: !this.overview });
         barButton(right, "search", null, "Search tasks", () => this.plugin.searchTasks()).addClass("praxis-search-button");
-        const filter = barButton(right, "filter", null, "Filter", () => this.filterWrap.toggleClass("is-hidden", !this.filterWrap.hasClass("is-hidden")));
-        if ((this.plugin.settings.viewQueries.projects ?? "").trim()) filter.addClass("is-active");
+        const filter = barButton(right, "filter", null, "Filter", () => this.filter.toggle());
+        this.filter.drawButton(filter, !!(this.plugin.settings.viewQueries.projects ?? "").trim());
         barButton(right, "settings", null, "Project statuses", () => this.plugin.editStatuses()).addClass("praxis-settings-button");
       },
     });
@@ -181,7 +182,7 @@ export class ProjectsView extends ItemView {
     const source = this.plugin.settings.viewQueries.projects ?? "";
     const ctx = { today: host.today, model };
     const query = parseQuery(source, ctx);
-    renderErrors(el, query);
+    renderErrors(this.filter.problemsIn(el), query);
     const filtering = query.filters.length > 0;
 
     const projects = [...model.projects.values()].sort(this.plugin.compareProjects);

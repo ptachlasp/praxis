@@ -2,7 +2,7 @@ import { clearInk, refreshInk } from "./ui/ink";
 import { setRemindDefaultTime } from "./nl/remindWords";
 import { insertDuplicate } from "./task/duplicate";
 import { EditorView } from "@codemirror/view";
-import { getAllTags, Menu, Modal, Notice, Platform, Plugin, setIcon, Setting, TFile, WorkspaceLeaf } from "obsidian";
+import { getAllTags, Menu, Notice, Platform, Plugin, setIcon, TFile, WorkspaceLeaf } from "obsidian";
 import { NameModal } from "./ui/filterBar";
 import { QuerySuggest } from "./editor/querySuggest";
 import { ProjectLook, StampPickerModal } from "./ui/stampPicker";
@@ -25,7 +25,8 @@ import { updateTaskLine } from "./task/update";
 import { QuickAddModal } from "./ui/quickAdd";
 import { WelcomeModal } from "./ui/welcomeModal";
 import { SyntaxModal } from "./ui/syntaxModal";
-import { isNewcomer } from "./model/welcome";
+import { BAR_STEPS, isNewcomer } from "./model/welcome";
+import { NEWS } from "./model/news";
 import { MigrateModal } from "./ui/migrateModal";
 import { addNewTabAction } from "./ui/newTab";
 import { TaskEdit, TaskEditorModal } from "./ui/taskEditor";
@@ -49,7 +50,6 @@ import { InspectModal, ReportModal } from "./ui/modals";
 import { ProjectsView, VIEW_PROJECTS } from "./ui/projectsView";
 import { CalendarView, VIEW_CALENDAR } from "./ui/calendarView";
 import { TimelineView, VIEW_TIMELINE } from "./ui/timelineView";
-import { insertLine } from "./model/insert";
 import { Project } from "./model/types";
 import { addShort, projectFileName, projectNoteContent, unknownShorts } from "./model/projectNote";
 import { compareByOrder, renameInOrder, reorder } from "./model/projectOrder";
@@ -68,12 +68,16 @@ import { Toast } from "./ui/toast";
 import type { Copied } from "./export/copyText";
 import { ReminderService, STORE as REMINDER_STORE } from "./obsidian/reminders";
 import { PhoneInbox } from "./obsidian/phoneInbox";
+import { Calendars } from "./obsidian/calendars";
+import { confirmModal } from "./ui/confirm";
+import { readFeeds } from "./model/calendarFeed";
 import { DEFAULT_FOLDER, isGeneratedPhoneNote, OLD_PHONE_NOTE, phoneWidgets, praxisFolder, setPraxisFolder } from "./task/phoneFiles";
 import { cleanFolder, folderProblem, movedPath, notePath } from "./model/folders";
 import { ensureFolder, folderFromOtherDevice, movePraxisItems, praxisItems } from "./obsidian/praxisFolder";
 import { showTaskMenu } from "./ui/taskMenu";
 import { StatusModal } from "./ui/statusModal";
-import type { MainView } from "./ui/viewBar";
+import { firstIcon, navbarCommands, showBelow, type MainView } from "./ui/viewBar";
+import { projectOfLine, readTasksGoTo, taskTargets, type TasksGoTo, type TaskTarget } from "./model/taskTarget";
 import type { CalendarMode } from "./calendar/layout";
 import { deleteLines, diffLines, LineChange, plainTitle, revertText, subtreeLength, UndoStack } from "./undo/lines";
 import { humanDate } from "./task/datetime";
@@ -88,32 +92,6 @@ interface Tick {
   also?: LineChange;
 }
 
-/** Asks a yes/no question in a small window; resolves true for yes. */
-function confirmModal(app: import("obsidian").App, title: string, body: string, yes: string, warning = true): Promise<boolean> {
-  return new Promise((resolve) => {
-    let answered = false;
-    const m = new (class extends Modal {
-      onOpen() {
-        this.setTitle(title);
-        this.contentEl.createEl("p", { text: body });
-        new Setting(this.contentEl)
-          .addButton((b) => b.setButtonText("Cancel").onClick(() => this.close()))
-          .addButton((b) =>
-            (warning ? b.setButtonText(yes).setDestructive().setCta() : b.setButtonText(yes).setCta())
-              .onClick(() => {
-                answered = true;
-                this.close();
-              }),
-          );
-      }
-      onClose() {
-        resolve(answered);
-      }
-    })(app);
-    m.open();
-  });
-}
-
 /** Whether the keyboard is in something you type into, where Ctrl+Z belongs to that field. */
 function isTyping(el: Element | null): boolean {
   if (!el?.instanceOf(HTMLElement)) return false;
@@ -122,11 +100,18 @@ function isTyping(el: Element | null): boolean {
   return false;
 }
 
+/** On this device, "1" once the bottom bar tip has been given (0.9.5). */
+const BAR_TIP = "praxis-bar-tip";
+/** Icons in the menu under Quick Task's "Goes into" (0.9.5). */
+const TARGET_ICONS: Record<TasksGoTo, string> = { project: "folder-kanban", daily: "calendar-days", note: "file-text" };
+
 export default class PraxisPlugin extends Plugin {
   settings: PraxisSettings = DEFAULT_SETTINGS;
   index!: PraxisIndex;
   reminders!: ReminderService;
   phoneInbox!: PhoneInbox;
+  /** Outside calendars (0.9.5). */
+  calendars!: Calendars;
   private day = todayISO();
   private chipViews = new Set<EditorView>();
   /** Short names already asked about this session. */
@@ -162,6 +147,9 @@ export default class PraxisPlugin extends Plugin {
     // The phone app's inbox (0.8.6): brought in once the index is ready, and whenever files arrive.
     this.phoneInbox = new PhoneInbox(this);
     this.register(() => this.phoneInbox.stop());
+    // Outside calendars (0.9.5): nothing goes online until someone adds one.
+    this.calendars = new Calendars(this);
+    this.register(() => this.calendars.stop());
     // Obsidian reads the settings straight away for its search, so what they mention comes first.
     this.addSettingTab(new PraxisSettingTab(this.app, this));
     const inboxFile = (f: { path: string }) => {
@@ -176,6 +164,13 @@ export default class PraxisPlugin extends Plugin {
         void this.movePhoneFiles();
       });
       this.reminders.start();
+      void this.calendars.start();
+      // Looked at every 5 minutes, and on coming back to Obsidian: a sleeping device misses its turn.
+      this.registerInterval(window.setInterval(() => void this.calendars.refresh(false), 5 * 60_000));
+      const page = this.app.workspace.containerEl.ownerDocument;
+      this.registerDomEvent(page, "visibilitychange", () => {
+        if (page.visibilityState === "visible") void this.calendars.refresh(false);
+      });
       this.registerEvent(this.app.vault.on("create", inboxFile));
       this.registerEvent(this.app.vault.on("modify", inboxFile));
       this.registerEvent(this.app.vault.on("delete", inboxFile));
@@ -196,6 +191,7 @@ export default class PraxisPlugin extends Plugin {
     this.addCommand({
       id: "test-reminder",
       name: "Send a test reminder",
+      icon: "bell",
       callback: () => this.reminders.test(),
     });
     // Re-read once Obsidian has finished its own first indexing pass.
@@ -291,10 +287,11 @@ export default class PraxisPlugin extends Plugin {
     );
 
     // Today, Previous and Next for the calendar or timeline in front (give them hotkeys).
-    const nav = (id: string, name: string, run: (v: CalendarView | TimelineView) => void) =>
+    const nav = (id: string, name: string, icon: string, run: (v: CalendarView | TimelineView) => void) =>
       this.addCommand({
         id,
         name,
+        icon,
         checkCallback: (checking) => {
           const view = this.app.workspace.getActiveViewOfType(CalendarView) ?? this.app.workspace.getActiveViewOfType(TimelineView);
           if (!view) return false;
@@ -302,13 +299,14 @@ export default class PraxisPlugin extends Plugin {
           return true;
         },
       });
-    nav("go-today", "Go to today", (v) => v.goToday());
-    nav("go-previous", "Previous (calendar or timeline)", (v) => v.step(-1));
-    nav("go-next", "Next (calendar or timeline)", (v) => v.step(1));
+    nav("go-today", "Go to today", "calendar-check", (v) => v.goToday());
+    nav("go-previous", "Previous (calendar or timeline)", "chevron-left", (v) => v.step(-1));
+    nav("go-next", "Next (calendar or timeline)", "chevron-right", (v) => v.step(1));
     // 0.8.10: the open day or agenda, as Markdown.
     this.addCommand({
       id: "copy-shown-tasks",
       name: "Copy shown tasks (day or agenda)",
+      icon: "copy",
       checkCallback: (checking) => {
         const view = this.app.workspace.getActiveViewOfType(CalendarView);
         if (!view?.canCopy()) return false;
@@ -317,23 +315,42 @@ export default class PraxisPlugin extends Plugin {
       },
     });
     this.addCommand({
+      id: "refresh-calendars",
+      name: "Refresh calendars",
+      icon: "refresh-cw",
+      checkCallback: (checking) => {
+        const here = this.calendars.feeds.filter((f) => this.calendars.hasAddress(f.id));
+        if (!here.length) return false;
+        if (!checking) {
+          void this.calendars.refresh(true).then((failed) =>
+            new Notice(failed ? `Praxis: ${failed === 1 ? "one calendar" : `${failed} calendars`} couldn't be read. See Settings → Praxis → Calendar.` : "Praxis: calendars refreshed."),
+          );
+        }
+        return true;
+      },
+    });
+    this.addCommand({
       id: "open-timeline",
       name: "Open the project timeline",
+      icon: firstIcon("chart-gantt", "gantt-chart"),
       callback: () => void this.openTimeline(),
     });
     this.addCommand({
       id: "new-project",
       name: "New project",
+      icon: "folder-plus",
       callback: () => this.newProject(),
     });
     this.addCommand({
       id: "delete-old-done",
       name: "Delete old done tasks",
+      icon: "trash-2",
       callback: () => this.cleanupTasks(),
     });
     this.addCommand({
       id: "change-short",
       name: "Change this project's short name",
+      icon: "at-sign",
       checkCallback: (checking) => {
         const file = this.app.workspace.getActiveFile();
         const p = file ? this.index.model.projects.get(file.path) : undefined;
@@ -353,27 +370,32 @@ export default class PraxisPlugin extends Plugin {
     this.addCommand({
       id: "open-calendar",
       name: "Open the calendar",
+      icon: "calendar-days",
       callback: () => void this.openCalendar(),
     });
 
     this.addCommand({
       id: "show-welcome",
       name: "Show the welcome window",
+      icon: "info",
       callback: () => this.showWelcome(),
     });
     this.addCommand({
       id: "quick-add",
       name: "Quick Task",
+      icon: firstIcon("square-check-big", "check-square"),
       callback: () => this.quickAdd(),
     });
     this.addCommand({
       id: "search-tasks",
       name: "Search tasks",
+      icon: "search",
       callback: () => this.searchTasks(),
     });
     this.addCommand({
       id: "edit-task",
       name: "Edit the task on this line",
+      icon: "pencil",
       editorCallback: (editor) => {
         const n = editor.getCursor().line;
         const text = editor.getLine(n);
@@ -414,16 +436,19 @@ export default class PraxisPlugin extends Plugin {
     this.addCommand({
       id: "open-projects",
       name: "Open the project list",
+      icon: "folder-kanban",
       callback: () => void this.openProjects(),
     });
     this.addCommand({
       id: "open-lists",
       name: "Open Today, Overdue and Upcoming",
+      icon: "list-checks",
       callback: () => void this.activateView(VIEW_LISTS),
     });
     this.addCommand({
       id: "inspect-task",
       name: "Inspect the task on this line",
+      icon: "scan-search",
       editorCallback: (editor) => {
         const line = editor.getLine(editor.getCursor().line);
         const task = parseTaskLine(line);
@@ -437,6 +462,7 @@ export default class PraxisPlugin extends Plugin {
     this.addCommand({
       id: "undo-tick",
       name: "Undo the last tick or delete",
+      icon: "undo-2",
       callback: () => {
         const tick = this.ticks.pop(Date.now());
         if (tick) void this.undoTick(tick);
@@ -465,8 +491,13 @@ export default class PraxisPlugin extends Plugin {
     this.addCommand({
       id: "check-vault",
       name: "Check how tasks are read",
+      icon: "clipboard-check",
       callback: () => void this.checkVault(),
     });
+
+    // Someone who already uses Praxis sees the update list once. A newcomer waits for onUserEnable: on a second device,
+    // the settings may still be on their way, and saving now would put new ones in their place.
+    if (!this.newcomer) this.greetOnce();
   }
 
   /** What views need to render tasks. */
@@ -1006,7 +1037,7 @@ export default class PraxisPlugin extends Plugin {
 
   /** "View on timeline": the task's date in the middle, its bar highlighted. */
   async showOnTimeline(task: IndexedTask): Promise<void> {
-    if (!(task.scheduled || task.deadline) || !task.projectPaths.length) return;
+    if (!(task.scheduled || task.deadline)) return;
     const leaf = await this.openInTab(VIEW_TIMELINE);
     (leaf.view as TimelineView).focusTask(task);
   }
@@ -1043,12 +1074,31 @@ export default class PraxisPlugin extends Plugin {
           new Notice("Praxis: couldn't find the project's note.");
           return;
         }
-        await this.app.vault.process(file, (data) => insertLine(data, line, this.settings.planHeading));
+        await addLineToNote(this.app, file, line, this.settings.planHeading);
         new Notice(`Praxis: added to ${displayName(project)}`);
         this.checkUnknownShorts(line.split("\n")[0]);
       },
       preset,
     ).open();
+  }
+
+  /**
+   * The note for a new task, made if needed, and the heading it goes under (0.9.5): the target given,
+   * else the usual one for its project and day. A project whose note has gone gives the daily note.
+   */
+  async noteFor(line: string, date: string, target?: TaskTarget): Promise<{ file: TFile; heading: string; name: string }> {
+    const to = target ?? this.targetsFor(date, projectOfLine(line, this.index.model.byShort))[0];
+    if (to.kind === "project") {
+      const file = this.app.vault.getAbstractFileByPath(to.path);
+      if (file instanceof TFile) return { file, heading: this.settings.planHeading, name: to.name };
+    }
+    const file = to.kind === "note" ? await this.tasksNoteFile() : await getOrCreateDailyNote(this.app, date);
+    return { file, heading: this.settings.dailyHeading, name: file.basename };
+  }
+
+  /** The notes a new task can go into, the usual one first (0.9.5). */
+  private targetsFor(date: string, project?: Project): TaskTarget[] {
+    return taskTargets(this.settings.tasksGoTo, dailyNotePath(this.app, date), this.tasksNotePath(), project);
   }
 
   /** Where a new project note with this title would go. */
@@ -1058,11 +1108,16 @@ export default class PraxisPlugin extends Plugin {
     return normalizePath(folder && folder !== "/" ? `${folder}/${name}` : name);
   }
 
-  /** Obsidian calls this when someone turns Praxis on, and after an update: only a newcomer is greeted (0.9.4). */
+  /** Obsidian calls this when someone turns Praxis on, and after an update. A newcomer is greeted here (0.9.4). */
   onUserEnable(): void {
-    if (!this.newcomer) return;
-    this.newcomer = false;
-    // Saved straight away, so turning Praxis off and on doesn't greet them again.
+    this.greetOnce();
+  }
+
+  /** Opens the welcome window, with its update list, once for each version that has one (0.9.5). */
+  private greetOnce(): void {
+    if (this.settings.newsSeen === NEWS.version) return;
+    this.settings.newsSeen = NEWS.version;
+    // Saved straight away, so turning Praxis off and on doesn't show it again.
     void this.saveSettings();
     this.app.workspace.onLayoutReady(() => this.showWelcome());
   }
@@ -1116,10 +1171,9 @@ export default class PraxisPlugin extends Plugin {
     return this.settings.tasksGoTo === "note" ? notePath(this.settings.tasksNote) : "";
   }
 
-  /** The note a new task goes into: the one chosen in the settings, or the day's daily note. Made if needed. */
-  async taskNote(date: string): Promise<TFile> {
+  /** The one note chosen in the settings for new tasks. Made if needed. */
+  private async tasksNoteFile(): Promise<TFile> {
     const path = this.tasksNotePath();
-    if (!path) return getOrCreateDailyNote(this.app, date);
     const file = this.app.vault.getAbstractFileByPath(path);
     if (file instanceof TFile) return file;
     if (path.includes("/")) await ensureFolder(this.app, path.slice(0, path.lastIndexOf("/")));
@@ -1358,6 +1412,19 @@ export default class PraxisPlugin extends Plugin {
     if (ok) await this.app.fileManager.trashFile(old);
   }
 
+  /**
+   * Phones, once (0.9.5): Quick Task can be a button in Obsidian's bottom bar, from any note. A plugin
+   * can't put it there, so say how. Nothing is said if it's there already, or Obsidian has no such bar.
+   */
+  private suggestBottomBar(): void {
+    if (!Platform.isPhone || !activeDocument.body.hasClass("has-native-chrome") || this.app.loadLocalStorage(BAR_TIP) === "1") return;
+    const bar = navbarCommands(this.app);
+    if (!bar) return;
+    this.app.saveLocalStorage(BAR_TIP, "1");
+    if (bar.includes(`${this.manifest.id}:quick-add`)) return;
+    new Notice(`Tip: Quick Task can be a button in Obsidian's bottom bar. ${BAR_STEPS}`, 20_000);
+  }
+
   quickAddAt(preset: Schedule): void {
     this.quickAdd(preset);
   }
@@ -1369,15 +1436,24 @@ export default class PraxisPlugin extends Plugin {
       this.index.model,
       todayISO(),
       this.settings.linkDates,
-      (date) => this.tasksNotePath() || dailyNotePath(this.app, date),
-      async (line, date) => {
-        const file = await this.taskNote(date);
-        await addLineToNote(this.app, file, line, this.settings.dailyHeading);
-        new Notice(`Praxis: added to ${file.basename}`);
+      (date) => this.targetsFor(date)[0].path,
+      async (line, date, target) => {
+        const note = await this.noteFor(line.split("\n")[0], date, target);
+        await addLineToNote(this.app, note.file, line, note.heading);
+        new Notice(`Praxis: added to ${note.name}`);
         this.checkUnknownShorts(line.split("\n")[0]);
+        this.suggestBottomBar();
       },
       preset,
       text,
+      {
+        list: (date, project) => this.targetsFor(date, project),
+        choose: (button, targets, current, pick) => {
+          const menu = new Menu();
+          for (const t of targets) menu.addItem((i) => i.setTitle(t.menuName).setIcon(TARGET_ICONS[t.kind]).setChecked(t === current).onClick(() => pick(t.kind)));
+          showBelow(menu, button);
+        },
+      },
     ).open();
   }
 
@@ -1631,6 +1707,8 @@ export default class PraxisPlugin extends Plugin {
       // Nothing saved yet: a new installation follows the system's region. Everyone else keeps what they have.
       ...(data ? {} : NEW_INSTALL_SETTINGS),
       ...saved,
+      tasksGoTo: readTasksGoTo(saved),
+      projectNotes: true,
       viewQueries: { ...(saved.viewQueries ?? {}) },
       ignoredShorts: [...(saved.ignoredShorts ?? [])],
       timelineStatuses: [...(saved.timelineStatuses ?? DEFAULT_SETTINGS.timelineStatuses)],
@@ -1641,6 +1719,7 @@ export default class PraxisPlugin extends Plugin {
       praxisFoldersBefore: [...(saved.praxisFoldersBefore ?? [])],
       projectStatuses: (saved.projectStatuses ?? DEFAULT_SETTINGS.projectStatuses).map((st) => ({ ...st, matches: [...st.matches] })),
       presets: { ...(saved.presets ?? {}) },
+      calendars: readFeeds(saved.calendars),
     };
     setPraxisFolder(this.settings.praxisFolder, this.settings.praxisFoldersBefore);
   }

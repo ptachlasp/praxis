@@ -1,5 +1,6 @@
 import { addDays, daysBetween, endOfMonth, humanDate, startOfMonth, startOfWeek } from "../task/datetime";
-import { CalEvent } from "./events";
+import type { CalEvent } from "./events";
+import { AnyItem, CalItem, isFeedEvent, itemTitle } from "./items";
 
 export type CalendarMode = "day" | "week" | "month" | "agenda";
 
@@ -77,18 +78,18 @@ export function shortTitleFor(mode: CalendarMode, range: CalendarRange, anchor: 
   return mode === "day" ? `${d} ${month}` : month;
 }
 
-export interface Placed {
-  event: CalEvent;
+export interface Placed<T extends CalItem = CalEvent> {
+  event: T;
   /** Column within its overlap group, and how many columns that group has. */
   column: number;
   columns: number;
 }
 
 /** Side-by-side columns for overlapping timed events in one day. */
-export function layoutDay(events: CalEvent[]): Placed[] {
+export function layoutDay<T extends CalItem>(events: T[]): Placed<T>[] {
   const sorted = [...events].sort((a, b) => a.start! - b.start! || b.end! - a.end! || a.key.localeCompare(b.key));
-  const placed: Placed[] = [];
-  let cluster: Placed[] = [];
+  const placed: Placed<T>[] = [];
+  let cluster: Placed<T>[] = [];
   let clusterEnd = -1;
   let columnEnds: number[] = [];
   const close = () => {
@@ -106,7 +107,7 @@ export function layoutDay(events: CalEvent[]): Placed[] {
     } else {
       columnEnds[col] = e.end!;
     }
-    const p: Placed = { event: e, column: col, columns: 1 };
+    const p: Placed<T> = { event: e, column: col, columns: 1 };
     cluster.push(p);
     placed.push(p);
     clusterEnd = Math.max(clusterEnd, e.end!);
@@ -115,8 +116,8 @@ export function layoutDay(events: CalEvent[]): Placed[] {
   return placed;
 }
 
-export interface Lane {
-  event: CalEvent;
+export interface Lane<T extends CalItem = CalEvent> {
+  event: T;
   lane: number;
   /** Column indexes within the visible days. */
   from: number;
@@ -127,7 +128,7 @@ export interface Lane {
 }
 
 /** Rows for all-day items and spans across a run of days, so bars don't overlap. */
-export function packLanes(events: CalEvent[], days: string[]): Lane[] {
+export function packLanes<T extends CalItem>(events: T[], days: string[]): Lane<T>[] {
   const first = days[0];
   const last = days[days.length - 1];
   const items = events
@@ -153,17 +154,17 @@ export function packLanes(events: CalEvent[], days: string[]): Lane[] {
   });
 }
 
-const kindOrder = (e: CalEvent) => (e.kind === "deadline" ? 1 : 0);
+const kindOrder = (e: CalItem) => (e.kind === "deadline" ? 1 : 0);
 
 /** Events per day for the month grid, in display order: spans and all-day, deadlines, then timed. */
-export function eventsByDay(events: CalEvent[], days: string[]): Map<string, CalEvent[]> {
-  const map = new Map<string, CalEvent[]>(days.map((d) => [d, []]));
+export function eventsByDay<T extends CalItem>(events: T[], days: string[]): Map<string, T[]> {
+  const map = new Map<string, T[]>(days.map((d) => [d, []]));
   for (const e of events) {
     for (const d of days) if (d >= e.date && d <= e.endDate) map.get(d)!.push(e);
   }
-  const rank = (e: CalEvent) => (e.kind === "allday" ? (e.endDate > e.date ? 0 : 1) : e.kind === "deadline" ? 2 : 3);
+  const rank = (e: T) => (e.kind === "allday" ? (e.endDate > e.date ? 0 : 1) : e.kind === "deadline" ? 2 : 3);
   for (const list of map.values()) {
-    list.sort((a, b) => rank(a) - rank(b) || (a.start ?? 0) - (b.start ?? 0) || a.task.title.localeCompare(b.task.title));
+    list.sort((a, b) => rank(a) - rank(b) || (a.start ?? 0) - (b.start ?? 0) || itemTitle(a).localeCompare(itemTitle(b)));
   }
   return map;
 }
@@ -230,8 +231,8 @@ export function monthInView(start: string, fromWeek: number, toWeek: number): st
 
 /* ---------- Phone month bars (0.7.12) ---------- */
 
-export interface PhoneBar {
-  event: CalEvent;
+export interface PhoneBar<T extends CalItem = CalEvent> {
+  event: T;
   /** Week row (0 = the first week shown) and day column (0 = Monday). */
   row: number;
   col: number;
@@ -243,7 +244,7 @@ export interface PhoneBar {
 }
 
 /** Whether an event covers more than one day, and so is drawn as a bar in the phone month. */
-export const isMultiDay = (e: CalEvent): boolean => e.kind !== "deadline" && e.endDate > e.date;
+export const isMultiDay = (e: CalItem): boolean => e.kind !== "deadline" && e.endDate > e.date;
 
 /**
  * The phone month with titles (0.8.1), like Google Calendar's: every task is a chip with its title,
@@ -252,11 +253,12 @@ export const isMultiDay = (e: CalEvent): boolean => e.kind !== "deadline" && e.e
  * A deadline is left out on a day where the same task already has a chip. Chips that don't fit in
  * `lanes` are counted per day in `hidden` (shown as "+N").
  */
-export function phoneMonthChips(days: string[], events: CalEvent[], lanes = 4): { chips: PhoneBar[]; hidden: Map<string, number> } {
-  const chips: PhoneBar[] = [];
+export function phoneMonthChips<T extends AnyItem>(days: string[], events: T[], lanes = 4): { chips: PhoneBar<T>[]; hidden: Map<string, number> } {
+  const chips: PhoneBar<T>[] = [];
+  const taskOf = (e: T) => (isFeedEvent(e) ? null : e.task);
   const hidden = new Map<string, number>();
   const shown = events.filter(
-    (e) => e.kind !== "deadline" || !events.some((x) => x !== e && x.task === e.task && x.kind !== "deadline" && x.date <= e.date && x.endDate >= e.date),
+    (e) => e.kind !== "deadline" || !events.some((x) => x !== e && taskOf(x) === taskOf(e) && x.kind !== "deadline" && x.date <= e.date && x.endDate >= e.date),
   );
   for (let row = 0; row * 7 < days.length; row++) {
     const week = days.slice(row * 7, row * 7 + 7);
@@ -277,7 +279,7 @@ export function phoneMonthChips(days: string[], events: CalEvent[], lanes = 4): 
           b.span - a.span ||
           (a.e.start ?? -1) - (b.e.start ?? -1) ||
           a.e.date.localeCompare(b.e.date) ||
-          a.e.task.title.localeCompare(b.e.task.title),
+          itemTitle(a.e).localeCompare(itemTitle(b.e)),
       );
     const taken: boolean[][] = [];
     for (const p of pieces) {

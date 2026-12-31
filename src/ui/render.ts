@@ -500,10 +500,10 @@ export function renderResult(
   query: Query,
   result: QueryResult,
   component: Component,
-  opts: { emptyText?: string; extraHidden?: string[]; omitProject?: string; emptyHint?: string } = {},
+  opts: { emptyText?: string; extraHidden?: string[]; omitProject?: string; emptyHint?: string; errorsIn?: HTMLElement } = {},
 ): void {
   const hidden = new Set([...query.hidden, ...(opts.extraHidden ?? [])]);
-  renderErrors(parent, query);
+  renderErrors(opts.errorsIn ?? parent, query);
   if (query.explain) {
     const ex = parent.createDiv({ cls: "praxis-explain" });
     ex.createDiv({ cls: "praxis-explain-title", text: "Explanation of this query" });

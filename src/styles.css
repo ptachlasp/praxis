@@ -402,10 +402,6 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
   background: var(--background-modifier-hover);
 }
 
-.praxis-lists-filter.is-hidden {
-  display: none;
-}
-
 /* ───────────── project list ───────────── */
 
 .praxis-project-group > summary {
@@ -709,14 +705,6 @@ ul.praxis-task-list > li.praxis-task > input.task-list-item-checkbox {
   display: inline-flex;
   align-items: center;
   gap: var(--size-2-2);
-}
-
-.praxis-cal-filter.is-hidden {
-  display: none;
-}
-
-.praxis-cal-filter .praxis-filter {
-  border-bottom: 1px solid var(--background-modifier-border);
 }
 
 .praxis-cal-body {
@@ -2325,10 +2313,6 @@ button.praxis-tl-pick.is-open {
   margin-inline-start: var(--size-4-2);
 }
 
-.praxis-toolbar .praxis-tl-statuses {
-  flex-basis: auto;
-}
-
 /* Phones: navigation on its own row, then scales and the switcher. */
 .is-phone .praxis-viewbar {
   grid-template-columns: auto minmax(0, 1fr);
@@ -3230,12 +3214,7 @@ button.praxis-cal-button.clickable-icon.is-active {
   margin-bottom: 2px;
 }
 
-/* The filter panel: narrow, left-aligned; the preset is a small menu button, not a full-width drop-down. */
-.praxis-filter > .praxis-filter-row,
-.praxis-filter > .praxis-filter-input {
-  max-width: 28rem;
-}
-
+/* The preset is a small menu button, not a full-width drop-down. */
 .praxis-filter-label {
   font-size: var(--font-ui-smaller);
   font-weight: var(--font-semibold);
@@ -3277,15 +3256,28 @@ button.praxis-preset-button.is-set {
   display: inline-flex;
 }
 
-.praxis-preset-chevron svg,
-button.praxis-filter-clear svg {
+.praxis-preset-chevron svg {
   width: 14px;
   height: 14px;
 }
 
 button.praxis-filter-clear {
   height: auto;
-  padding: 2px;
+  padding: 2px var(--size-2-3);
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+}
+
+button.praxis-filter-clear:hover {
+  color: var(--text-normal);
+  background: var(--background-modifier-hover);
+}
+
+button.praxis-filter-clear.is-hidden {
+  display: none;
 }
 
 /* ── agenda ── */
@@ -3712,24 +3704,6 @@ h2.praxis-quick-title {
   height: 18px;
 }
 
-.praxis-quick-box input.praxis-quick-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  height: 48px;
-  padding: 0;
-  border: 0;
-  background: transparent;
-  box-shadow: none;
-  font-size: 17px;
-}
-
-.praxis-quick-box input.praxis-quick-input:focus,
-.praxis-quick-box input.praxis-quick-input:focus-visible {
-  box-shadow: none;
-  border: 0;
-  outline: none;
-}
-
 .praxis-quick-preview {
   margin-top: 14px;
 }
@@ -3932,14 +3906,6 @@ body.is-phone .praxis-quick-foot {
   display: flex;
 }
 
-/* The filter panel at the top of the right-hand column, as a card like the others. */
-.praxis-agenda-rail .praxis-cal-filter {
-  background: var(--background-primary);
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--radius-l);
-  box-shadow: var(--shadow-s);
-}
-
 /* Cards in the side columns keep their height; the column scrolls instead. */
 .praxis-agenda-picker > *,
 .praxis-agenda-rail > * {
@@ -3981,15 +3947,6 @@ body.is-phone .praxis-quick-foot {
 
 .praxis-agenda-layout.is-stacked .praxis-cal-agenda {
   grid-row: 3;
-}
-
-.praxis-agenda-rail .praxis-cal-filter.is-hidden {
-  display: none;
-}
-
-.praxis-agenda-rail .praxis-cal-filter .praxis-filter {
-  border-bottom: none;
-  max-width: none;
 }
 
 /* The pills: quiet buttons, shaded while their column shows. */
@@ -7341,8 +7298,7 @@ body.is-phone {
 }
 
 .praxis-toolbar,
-.praxis-filter,
-.praxis-cal-filter .praxis-filter {
+.praxis-filter {
   border-bottom: none;
 }
 
@@ -7772,8 +7728,7 @@ button.praxis-task-more {
   }
 }
 
-.praxis-rail-card,
-.praxis-agenda-rail .praxis-cal-filter {
+.praxis-rail-card {
   background: transparent;
   border: none;
   box-shadow: none;
@@ -9644,8 +9599,46 @@ body.has-native-chrome.is-phone.is-android .has-fab-beside.has-fab-beside > :is(
   background: var(--background-secondary);
 }
 
-.praxis-welcome-task {
+.praxis-welcome-task,
+.praxis-welcome-news {
   margin-bottom: var(--size-4-2);
+}
+
+/* The "x.y.z update" callout */
+.praxis-welcome-news {
+  padding: var(--size-4-3);
+  border-radius: var(--radius-l);
+  background: color-mix(in srgb, var(--interactive-accent) 9%, var(--background-primary));
+}
+
+.praxis-welcome-newshead {
+  margin-top: var(--size-4-3);
+  font-size: var(--font-ui-smaller);
+  font-weight: var(--font-semibold);
+  color: var(--text-accent);
+}
+
+.praxis-welcome-news ul {
+  margin: var(--size-2-2) 0 0;
+  padding-inline-start: var(--size-4-4);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+
+.praxis-welcome-news li {
+  margin: var(--size-2-2) 0 0;
+}
+
+.praxis-welcome-news code {
+  white-space: nowrap;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-normal);
+}
+
+.praxis-welcome-news strong {
+  font-weight: var(--font-semibold);
+  color: var(--text-normal);
 }
 
 .praxis-welcome-head {
@@ -9807,4 +9800,447 @@ body.has-native-chrome.is-phone.is-android .has-fab-beside.has-fab-beside > :is(
   margin: var(--size-4-3) 0 0;
   font-size: var(--font-ui-small);
   color: var(--text-muted);
+}
+
+/* ───────────── 0.9.5 ───────────── */
+
+/* Week: a block with no room for its time under a one-line title leaves the time out. */
+.praxis-cal-event.has-no-time > .praxis-cal-time {
+  display: none;
+}
+
+/* Quick Task: the line's box wraps and grows with its text. */
+.praxis-quick-add .praxis-quick-box {
+  align-items: flex-start;
+}
+
+.praxis-quick-add .praxis-quick-icon {
+  margin-top: 15px;
+}
+
+.praxis-quick-box textarea.praxis-quick-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  width: auto;
+  height: 48px;
+  min-height: 48px;
+  max-height: none;
+  padding: 12px 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  font-size: 17px;
+  line-height: 24px;
+  resize: none;
+  overflow: hidden;
+}
+
+.praxis-quick-box textarea.praxis-quick-input:is(:hover, :focus, :focus-visible) {
+  background: transparent;
+  box-shadow: none;
+  border: 0;
+  outline: none;
+}
+
+/* "Goes into": the note's name opens a menu when the task could go somewhere else. */
+button.praxis-quick-target-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  max-width: 100%;
+  height: auto;
+  min-height: 0;
+  padding: 2px 6px;
+  margin: -2px -6px -2px 0;
+  border: 0;
+  border-radius: var(--radius-s);
+  background: none;
+  box-shadow: none;
+  color: var(--text-normal);
+  font-size: inherit;
+  font-weight: var(--font-semibold);
+  vertical-align: baseline;
+}
+
+button.praxis-quick-target-button:hover {
+  background: var(--background-modifier-hover);
+}
+
+.praxis-quick-target-button > span:first-child {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.praxis-quick-target-caret {
+  display: inline-flex;
+  flex: none;
+  color: var(--text-muted);
+}
+
+.praxis-quick-target-caret svg {
+  width: 14px;
+  height: 14px;
+}
+
+/* Phones: the edit window and Quick Task stay in the space above the keyboard. Obsidian gives its
+   height; in one of its own sheets it has already made the room. */
+body.is-phone:not(.is-native-sheet) > .modal-container.praxis-above-keyboard {
+  box-sizing: border-box;
+  padding-block: var(--safe-area-inset-top, 0px) var(--keyboard-height, 0px);
+}
+
+body.is-phone .praxis-above-keyboard > .modal:is(.praxis-task-editor-modal, .praxis-quick-add-modal) {
+  max-height: min(var(--dialog-max-height, 85vh), calc(100vh - var(--safe-area-inset-top, 0px) - var(--keyboard-height, 0px)));
+}
+
+/* The field in use stops above the footer, with its label in view. */
+body.is-phone .praxis-above-keyboard :is(.praxis-task-editor, .praxis-quick-add) {
+  scroll-padding-block: 8px 92px;
+}
+
+body.is-phone .praxis-above-keyboard .praxis-quick-note {
+  scroll-margin-top: 28px;
+}
+
+/* Phones: "+ Task" hidden by its setting. */
+.is-phone button.praxis-fab.praxis-fab.is-off {
+  display: none;
+}
+
+/* "Goes into" and the note's name side by side; a long name ends in "…" and nothing else is cut. */
+.praxis-quick-target {
+  display: flex;
+  justify-content: flex-end;
+  align-items: baseline;
+  gap: 0.3em;
+  min-width: 0;
+  overflow: visible;
+}
+
+.praxis-quick-target > b {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.praxis-quick-target > button.praxis-quick-target-button {
+  min-width: 0;
+  margin-inline: -4px -6px;
+}
+
+/* Phones: Obsidian lays a window's parts out in a column that squeezes them when there's little room.
+   Ours keep their height and scroll. The footer sits on the bottom edge, with nothing showing under it. */
+body.is-phone .modal > :is(.praxis-task-editor, .praxis-quick-add) {
+  padding-bottom: 0;
+}
+
+body.is-phone .modal > :is(.praxis-task-editor, .praxis-quick-add) > * {
+  flex: none;
+}
+
+body.is-phone.is-native-sheet .modal :is(.praxis-editor-foot, .praxis-quick-foot) {
+  padding-bottom: calc(14px + var(--safe-area-inset-bottom, 0px));
+}
+
+/* Phones: "Goes into" has its own line under the heading, and is easier to tap. */
+body.is-phone .praxis-quick-head {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 2px;
+}
+
+body.is-phone .praxis-quick-target {
+  justify-content: flex-start;
+  align-items: center;
+  min-height: 36px;
+}
+
+body.is-phone .praxis-quick-target > button.praxis-quick-target-button {
+  min-height: 36px;
+  margin-block: 0;
+}
+
+/* ───── The filter box: the same in every view, over the page so nothing moves ───── */
+
+.praxis-view {
+  position: relative;
+}
+
+.praxis-filter-pop {
+  position: absolute;
+  top: var(--praxis-pop-top, 48px);
+  right: var(--praxis-pop-right, 8px);
+  z-index: 25;
+  box-sizing: border-box;
+  width: min(380px, calc(100% - 16px));
+  padding: 12px;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-l);
+  box-shadow: var(--shadow-l);
+}
+
+.praxis-filter-pop.is-hidden {
+  display: none;
+}
+
+.praxis-filter-pop .praxis-filter {
+  padding: 0;
+}
+
+.praxis-filter-pop .praxis-query-suggest {
+  left: 0;
+  max-width: 100%;
+  margin-top: 4px;
+}
+
+.praxis-filter-problems .praxis-errors {
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+  font-size: var(--font-ui-smaller);
+}
+
+.praxis-filter-pop .praxis-filter-input::placeholder {
+  white-space: nowrap;
+}
+
+/* The timeline's own choices, under the filter. */
+.praxis-filter-extra {
+  margin-top: 12px;
+}
+
+.praxis-filter-extra:empty {
+  display: none;
+}
+
+.praxis-filter-extra .praxis-tl-statuses,
+body.is-phone .praxis-filter-extra .praxis-tl-statuses {
+  flex-wrap: wrap;
+}
+
+.praxis-filter-extra .praxis-tl-statuses-label,
+body.is-phone .praxis-filter-extra .praxis-tl-statuses-label {
+  display: block;
+  flex-basis: 100%;
+  font-weight: var(--font-semibold);
+}
+
+.praxis-filter-extra .praxis-tl-picker {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  align-items: stretch;
+  gap: 8px;
+  max-height: min(260px, 40vh);
+  margin-top: 10px;
+  padding: 0;
+  overflow-y: auto;
+}
+
+.praxis-filter-extra .praxis-tl-pick-item,
+.praxis-filter-extra .praxis-tl-show-all {
+  flex: none;
+}
+
+/* Open: shaded, whether or not a filter is set. */
+.praxis-toolbar button.praxis-filter-button.is-open {
+  background: var(--background-modifier-active-hover);
+}
+
+/* ───── Events from other calendars (0.9.5): white with a coloured outline and a dot, never a tick box ───── */
+
+.praxis-feed-dot {
+  flex: none;
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--praxis-event-colour);
+}
+
+.praxis-view .is-feed:is(.praxis-cal-event, .praxis-cal-chip, .praxis-cal-month-bar, .praxis-cal-month-item, .praxis-phone-chip) {
+  color: var(--text-normal);
+  background: var(--praxis-bright);
+  border: none;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--praxis-event-colour) 60%, var(--praxis-bright));
+  cursor: pointer;
+}
+
+.praxis-view .is-feed:is(.praxis-cal-event, .praxis-cal-chip, .praxis-cal-month-bar, .praxis-cal-month-item)::before {
+  display: none;
+}
+
+.praxis-view .is-feed:is(.praxis-cal-event, .praxis-cal-chip, .praxis-cal-month-bar, .praxis-cal-month-item):hover,
+.praxis-view .praxis-feed-row:hover {
+  background: color-mix(in srgb, var(--praxis-event-colour) 7%, var(--praxis-bright));
+}
+
+.praxis-view :is(.is-feed, .praxis-feed-row):focus-visible {
+  outline: 2px solid var(--background-modifier-border-focus);
+  outline-offset: 1px;
+}
+
+.praxis-cal-event.is-feed .praxis-feed-dot {
+  margin-top: 4px;
+}
+
+body.is-phone .praxis-cal-event.is-feed .praxis-feed-dot {
+  margin: 6px 2px 0 3px;
+}
+
+.praxis-view .praxis-feed-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  border-radius: var(--praxis-r-row);
+  background: var(--praxis-bright);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--praxis-event-colour) 60%, var(--praxis-bright));
+  cursor: pointer;
+}
+
+.praxis-feed-row > .praxis-feed-dot {
+  width: 10px;
+  height: 10px;
+  margin: 6px 3px 0;
+}
+
+.praxis-view ul.praxis-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 0 0 4px;
+  padding: 0;
+  list-style: none;
+}
+
+body.is-phone .praxis-feed-row > .praxis-feed-dot {
+  margin-inline: 7px;
+}
+
+.praxis-feed-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.praxis-feed-title {
+  color: var(--text-normal);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+.praxis-feed-meta {
+  margin-top: 2px;
+  color: var(--praxis-quiet);
+  font-size: var(--font-ui-smaller);
+}
+
+.praxis-feed-time {
+  flex: none;
+  color: var(--praxis-quiet);
+  font-size: var(--font-ui-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.praxis-feed-chips button:disabled {
+  opacity: 0.5;
+}
+
+/* Settings: each calendar's colour before its name. */
+.praxis-feed-setting .praxis-feed-dot {
+  margin-inline-end: 8px;
+}
+
+/* The address box is as wide as the window, under its words. */
+.setting-item.praxis-feed-address {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 8px;
+}
+
+.praxis-feed-address input[type="text"] {
+  width: 100%;
+}
+
+.praxis-feed-help {
+  margin: 0 0 12px;
+  font-size: var(--font-ui-small);
+}
+
+.praxis-feed-help-title {
+  margin-bottom: 4px;
+  color: var(--text-muted);
+}
+
+.praxis-feed-help summary {
+  padding: 5px 0;
+  cursor: pointer;
+}
+
+.praxis-feed-help ol,
+.praxis-feed-help p {
+  margin: 2px 0 8px;
+}
+
+.praxis-feed-colours {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.modal .praxis-feed-modal .praxis-feed-colours button.praxis-feed-colour {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 50%;
+  background: var(--praxis-event-colour);
+  box-shadow: none;
+}
+
+.modal .praxis-feed-modal .praxis-feed-colours button.praxis-feed-colour[aria-checked="true"] {
+  box-shadow: 0 0 0 2px var(--background-primary), 0 0 0 4px var(--praxis-event-colour);
+}
+
+body.is-phone .modal .praxis-feed-modal .praxis-feed-colours button.praxis-feed-colour {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.praxis-feed-problem {
+  margin-bottom: 10px;
+  color: var(--text-error);
+}
+
+.praxis-feed-problem:empty {
+  display: none;
+}
+
+.praxis-feed-when {
+  font-weight: var(--font-semibold);
+}
+
+.praxis-feed-from {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 6px 0;
+  color: var(--text-muted);
+}
+
+.praxis-feed-where,
+.praxis-feed-notes {
+  margin: 10px 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.praxis-feed-notes {
+  max-height: 40vh;
+  overflow-y: auto;
 }

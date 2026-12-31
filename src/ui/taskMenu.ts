@@ -51,9 +51,8 @@ export function showTaskMenu(plugin: PraxisPlugin, task: IndexedTask, ev: MouseE
     add(dated ? "View in calendar" : "View in calendar (no date)", "calendar-days", () => void plugin.showInCalendar(task), (i) => i.setDisabled?.(!dated));
   }
   if (opts.from !== "timeline") {
-    const can = dated && task.projectPaths.length > 0;
-    const why = !dated ? " (no date)" : !task.projectPaths.length ? " (no project)" : "";
-    add(`View on timeline${why}`, "gantt-chart", () => void plugin.showOnTimeline(task), (i) => i.setDisabled?.(!can));
+    // A task with no project is in the timeline's "No project" row (0.9.5).
+    add(dated ? "View on timeline" : "View on timeline (no date)", "gantt-chart", () => void plugin.showOnTimeline(task), (i) => i.setDisabled?.(!dated));
   }
   menu.addSeparator();
   add(task.repeat ? "Delete…" : "Delete task", "trash-2", () => void plugin.deleteTask(task, occ), (i) => i.setWarning?.(true));

@@ -60,6 +60,7 @@ export class FilterBar {
   /** The preset menu button; shows the preset in use, if any. */
   private presetButton!: HTMLButtonElement;
   private presetLabel!: HTMLElement;
+  private clearButton!: HTMLButtonElement;
 
   constructor(
     private app: App,
@@ -76,18 +77,21 @@ export class FilterBar {
     this.presetLabel = this.presetButton.createSpan({ cls: "praxis-preset-name" });
     setIcon(this.presetButton.createSpan({ cls: "praxis-preset-chevron" }), "chevron-down");
     this.presetButton.addEventListener("click", (e) => this.presetMenu(e));
-    const clear = row.createEl("button", { cls: "praxis-filter-clear clickable-icon", attr: { "aria-label": "Clear the filter" } });
-    setIcon(clear, "x");
+    // A word, not a ×: in a box that opens and closes, a × would look like Close.
+    const clear = (this.clearButton = row.createEl("button", { cls: "praxis-filter-clear", text: "Clear", attr: { "aria-label": "Clear the filter" } }));
     clear.addEventListener("click", () => {
       this.textarea.value = "";
       this.commit();
       this.refreshPresets();
+      this.closeSuggest();
+      this.textarea.focus();
     });
 
     this.textarea = wrap.createEl("textarea", { cls: "praxis-filter-input", attr: { rows: "1", spellcheck: "false", placeholder } });
     this.textarea.value = store.getQuery();
     this.textarea.addEventListener("input", () => {
       this.autoSize();
+      this.refreshPresets();
       this.debouncedCommit();
       this.suggest();
     });
@@ -203,9 +207,11 @@ export class FilterBar {
     this.onChange();
   }
 
-  private autoSize(): void {
-    const lines = Math.max(1, Math.min(8, this.textarea.value.split("\n").length));
-    this.textarea.rows = lines;
+  /** A row for each line, and more where a long line wraps, up to eight. */
+  autoSize(): void {
+    const box = this.textarea;
+    box.rows = Math.max(1, Math.min(8, box.value.split("\n").length));
+    while (box.value && box.rows < 8 && box.scrollHeight > box.clientHeight + 2) box.rows++;
   }
 
   /** The preset whose query is the one in the box, if any. */
@@ -215,6 +221,7 @@ export class FilterBar {
 
   private refreshPresets(): void {
     const current = this.current();
+    this.clearButton.toggleClass("is-hidden", !this.textarea.value);
     this.presetLabel.setText(current?.name ?? "Presets");
     this.presetButton.toggleClass("is-set", !!current);
   }

@@ -383,7 +383,7 @@ function phonePicker(parent: HTMLElement, text: string | null, icon: string | nu
   return b;
 }
 
-function showBelow(menu: Menu, el: HTMLElement): void {
+export function showBelow(menu: Menu, el: HTMLElement): void {
   const r = el.getBoundingClientRect();
   const m = menu as unknown as { showAtPosition?: (p: { x: number; y: number }) => void; showAtMouseEvent: (e: MouseEvent) => void };
   if (m.showAtPosition) m.showAtPosition({ x: r.left, y: r.bottom + 4 });
@@ -532,6 +532,12 @@ function stepHistory(plugin: PraxisPlugin, leaf: WorkspaceLeaf, dir: "back" | "f
   app.commands?.executeCommandById(dir === "back" ? "app:go-back" : "app:go-forward");
 }
 
+/** The commands in Obsidian's bottom bar on phones. Not in the public API, so only read, with care. */
+export function navbarCommands(app: App): unknown[] | undefined {
+  const set = (app.vault as unknown as { getConfig?: (key: string) => unknown }).getConfig?.("mobileNavbarCommands");
+  return Array.isArray(set) ? set : undefined;
+}
+
 /**
  * Phones: the "+ Task" button at the bottom of a view (0.7.10). Since 0.9.2 it has the shape of
  * Obsidian's own "+" (new note) and a tick box and a name, and sits beside it where Obsidian for
@@ -549,8 +555,7 @@ export function floatingAdd(app: App, parent: HTMLElement, onClick: () => void):
   const place = () => {
     const width = parent.clientWidth;
     if (!width) return;
-    const set = (app.vault as unknown as { getConfig?: (key: string) => unknown }).getConfig?.("mobileNavbarCommands");
-    const at = besidePlus(width, Array.isArray(set) ? set.length : 4);
+    const at = besidePlus(width, navbarCommands(app)?.length ?? 4);
     parent.toggleClass("has-fab-beside", !!at);
     b.style.setProperty("--praxis-fab-width", `${at?.width ?? FAB}px`);
     b.style.setProperty("--praxis-fab-end", `${at?.end ?? 16}px`);

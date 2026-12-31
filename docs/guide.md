@@ -24,7 +24,7 @@ As you type, a hint shows how Praxis reads the date. Press Tab to accept it, or 
 
 That line is the whole task. It now shows in the calendar, the timeline and your lists, and it stays readable without Praxis. Only the title is needed. Everything after it is optional.
 
-- **Quick Task** takes the same words from anywhere in Obsidian: run the command *Quick Task*. Tasks go in your daily notes, or in one note you choose in the settings.
+- **Quick Task** takes the same words from anywhere in Obsidian: run the command *Quick Task*. A task with a project goes in that project’s note, and any other in your daily notes. Press the note’s name after *Goes into* to choose another, or change it for good in the settings.
 - **To keep your words,** press Escape on the hint and Praxis leaves the line as you typed it.
 - **To leave a whole note out,** tag it `no-task`. For a whole folder, use *Folders to leave out* in the settings.
 
@@ -274,14 +274,17 @@ These all work as dates:
 | `has project`, `no project` | In a project or not |
 | `tags include #admin`, `tags do not include #admin` | By tag. Longer tags that contain it count too |
 | `has tags`, `no tags` | Tagged or not |
+| `note tags include #meeting` | By the tags of the note the task is in |
 | `description includes slides` | Words in the title |
 | `path includes Daily`, `filename includes 2026`, `folder includes Work` | Where the task is written |
+| `root includes Work` | The top folder the note is in |
 | `heading includes Plan` | The heading above the task |
 | `is recurring`, `is not recurring` | Repeating or not |
+| `recurrence includes week` | Words in the repeat, such as `every week` |
 | `has reminder`, `no reminder` | With or without a reminder |
 | `is sequence`, `is not sequence` | Tasks that have steps in order, or don’t |
 | `is step`, `is not step` | The steps themselves, or everything else |
-| `is waiting`, `is held up` | Steps waiting their turn, and steps that should have started |
+| `is waiting`, `is held up` | Steps waiting their turn, and steps that should have started. Also `is not waiting` and `is not held up` |
 | `exclude sub-items` | Leaves out subtasks and steps |
 
 In the text filters you can use `does not include` instead of `includes`. For patterns, use `regex matches`, as in `description regex matches /^Draft/i`.
@@ -315,7 +318,7 @@ Lines are joined by “and”. For anything else, use `AND`, `OR`, `XOR` and `NO
 With several `sort` or `group` lines, the first one counts most. Without any, open tasks come first, then the order is by date, time and priority.
 
 - **Sort by:** `priority`, `due`, `scheduled`, `happens`, `done`, `time`, `urgency`, `description`, `status`, `project`, `project order`, `tag`, `path`, `filename`, `heading`, `recurring`.
-- **Group by:** `happens`, `due`, `scheduled`, `done`, `priority`, `status`, `status.name`, `project`, `project status`, `project group`, `tags`, `folder`, `path`, `filename`, `heading`, `recurring`, `recurrence`, `backlink`.
+- **Group by:** `happens`, `due`, `scheduled`, `done`, `priority`, `status`, `status.name`, `project`, `project status`, `project group`, `tags`, `folder`, `root`, `path`, `filename`, `heading`, `recurring`, `recurrence`, `backlink`.
 - **Hide:** `scheduled date`, `due date`, `done date`, `time`, `priority`, `recurrence rule`, `reminder`, `tags`, `project`, `steps`, `backlink`, `task count`, `postpone button`, `copy button`.
 
 ## When a query shows nothing

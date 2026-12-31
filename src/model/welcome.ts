@@ -30,3 +30,6 @@ export const SYNTAX: SyntaxRow[] = [
   { name: "Repeat", write: "every monday", also: "Also accepts `every 2 weeks from monday` and `every monday until 1 march`." },
   { name: "Note", write: "note: your text", also: "Goes last, up to the end of the line." },
 ];
+
+/** How to put Quick Task in Obsidian's bottom bar on a phone (Obsidian 1.16). */
+export const BAR_STEPS = "Open Settings → Interface → Navigation and add Quick Task.";

@@ -10,11 +10,17 @@ import type { TimelineScale } from "./timeline/model";
 import { DEFAULT_STATUSES, ProjectStatusDef } from "./model/statuses";
 import { agoText } from "./task/phoneWriter";
 import { cleanFolder, cleanTag, folderProblem } from "./model/folders";
+import { BAR_STEPS } from "./model/welcome";
+import type { TasksGoTo } from "./model/taskTarget";
 import { SAMPLE_FOLDER } from "./model/samplePages";
 import { DEFAULT_PROJECT_TAG, TEMPLATE_NAME } from "./model/projectTemplate";
 import { showHour } from "./task/datetime";
 import { DEFAULT_FOLDER, phoneInbox, phoneNote, praxisFolder } from "./task/phoneFiles";
 import { PathSuggest } from "./ui/pathSuggest";
+import { CalendarFeedModal } from "./ui/calendarModals";
+import { colourValue } from "./ui/colours";
+import { confirmModal } from "./ui/confirm";
+import type { CalendarFeed } from "./model/calendarFeed";
 
 export interface PraxisSettings {
   /** Heading in a project's master note where planned tasks are written. */
@@ -41,8 +47,14 @@ export interface PraxisSettings {
   presets: Record<string, Preset[]>;
   /** Last tab open in the task lists view. */
   listsTab: ListTab;
-  /** Where Quick Task and the phone app put tasks: each day's daily note, or always the same note (0.9). */
-  tasksGoTo: "daily" | "note";
+  /** Where Quick Task and the phone app put tasks: the project's note (0.9.5), each day's daily note, or always the same note (0.9). */
+  tasksGoTo: TasksGoTo;
+  /** Whether these settings have been moved to project notes (0.9.5); see readTasksGoTo. */
+  projectNotes: boolean;
+  /** Phones: Praxis's own "+ Task" button (0.9.5). */
+  phoneTaskButton: boolean;
+  /** The version whose update list was last shown in the welcome window (0.9.5). */
+  newsSeen: string;
   /** That note, without ".md". */
   tasksNote: string;
   /** Heading that new tasks go under in that note; empty = end of the note. */
@@ -55,6 +67,8 @@ export interface PraxisSettings {
   praxisFolder: string;
   praxisFoldersBefore: string[];
   calendarMode: CalendarMode;
+  /** Outside calendars shown beside the tasks (0.9.5). Their addresses are secret, and kept on each device instead. */
+  calendars: CalendarFeed[];
   calendarShowDone: boolean;
   /** The agenda lists overdue tasks above today. */
   agendaShowOverdue: boolean;
@@ -144,7 +158,10 @@ export const DEFAULT_SETTINGS: PraxisSettings = {
   viewQueries: {},
   presets: {},
   listsTab: "today",
-  tasksGoTo: "daily",
+  tasksGoTo: "project",
+  projectNotes: true,
+  phoneTaskButton: true,
+  newsSeen: "",
   tasksNote: "",
   dailyHeading: "",
   excludeFolders: [],
@@ -153,6 +170,7 @@ export const DEFAULT_SETTINGS: PraxisSettings = {
   praxisFoldersBefore: [],
   calendarMode: "week",
   calendarShowDone: true,
+  calendars: [],
   agendaShowOverdue: false,
   lastView: "calendar",
   agendaRailFolded: [],
@@ -258,13 +276,23 @@ export class PraxisSettingTab extends PluginSettingTab {
       ));
     this.leftOutSetting(c);
     this.tasksNoteSetting(c);
-    c.add("Heading for new tasks", "Quick Task puts tasks under this heading in the note. Empty: at the end.", (s) =>
+    c.add("Heading for new tasks", "Quick Task puts tasks under this heading in daily notes, or in your one note. Empty: at the end. In a project's note they go under the plan heading.", (s) =>
         s.addText((t) =>
         t.setPlaceholder("e.g. Tasks").setValue(this.plugin.settings.dailyHeading).onChange(async (v) => {
           this.plugin.settings.dailyHeading = v.trim().replace(/^#+\s*/, "");
           await this.plugin.saveSettings();
         }),
       ));
+    if (Platform.isPhone) {
+      c.add("Show the + Task button", `In the calendar and lists, on phones. You can have Quick Task in Obsidian's own bottom bar instead: ${BAR_STEPS}`, (s) =>
+        s.addToggle((t) =>
+        t.setValue(this.plugin.settings.phoneTaskButton).onChange(async (v) => {
+          this.plugin.settings.phoneTaskButton = v;
+          await this.plugin.saveSettings();
+          this.plugin.index.trigger("changed");
+        }),
+      ));
+    }
     c.add("Upcoming days", "Days ahead in the Upcoming list.", (s) =>
         s.addText((t) =>
         t.setValue(String(this.plugin.settings.upcomingDays)).onChange(async (v) => {
@@ -332,18 +360,20 @@ export class PraxisSettingTab extends PluginSettingTab {
       st.tasksNote = cleanFolder(v).replace(/\.md$/i, "");
       await this.plugin.saveSettings();
     };
-    const desc =
-      st.tasksGoTo === "note"
-        ? "Every new task goes in this note, whatever its date. It's made when it's first needed. Tasks from the phone app go there too."
-        : "Each task goes in the daily note for its date, or today's if it has none. Tasks from the phone app go in the note of the day you added them.";
+    const desc = {
+      project: "A task with a project goes in that project's note. Any other goes in the daily note for its date, or today's if it has none. The same for tasks from the phone app, which use the day you added them.",
+      daily: "Each task goes in the daily note for its date, or today's if it has none. Tasks from the phone app go in the note of the day you added them.",
+      note: "Every new task goes in this note, whatever its date. It's made when it's first needed. Tasks from the phone app go there too.",
+    }[st.tasksGoTo];
     c.add("Where Quick Task puts tasks", desc, (s) => {
       s.addDropdown((d) =>
         d
+          .addOption("project", "Project notes")
           .addOption("daily", "Daily notes")
           .addOption("note", "One note")
           .setValue(st.tasksGoTo)
           .onChange(async (v) => {
-            st.tasksGoTo = v === "note" ? "note" : "daily";
+            st.tasksGoTo = v === "note" || v === "daily" ? v : "project";
             if (st.tasksGoTo === "note" && !st.tasksNote) st.tasksNote = "Tasks";
             await this.plugin.saveSettings();
             this.update();
@@ -546,6 +576,8 @@ export class PraxisSettingTab extends PluginSettingTab {
   }
 
   private calendar(c: Items): void {
+    this.calendarFeeds(c);
+    c.group("Calendar view");
     c.add("Calendar opens in", "The view the calendar starts in.", (s) =>
         s.addDropdown((d) => {
         d.addOption("last", "The view used last");
@@ -601,6 +633,29 @@ export class PraxisSettingTab extends PluginSettingTab {
           new Notice("Praxis: the agenda's columns follow the window's width again.");
         }),
       ));
+  }
+
+  /** Outside calendars (0.9.5): one row each, and a button to add one. */
+  private calendarFeeds(c: Items): void {
+    const { calendars } = this.plugin;
+    const edit = (feed?: CalendarFeed) => new CalendarFeedModal(this.app, calendars, feed, () => this.update()).open();
+    const remove = async (feed: CalendarFeed) => {
+      if (!(await confirmModal(this.app, `Remove ${feed.name}?`, "Its events go from Praxis on all your devices. The calendar itself isn't touched. To bring it back, you'd need its address again.", "Remove"))) return;
+      await calendars.remove(feed.id);
+      this.update();
+    };
+    c.group("Your calendars");
+    c.add("Show events from another calendar", "From Google, Apple or any other that gives an iCal address. They appear beside your tasks, and Praxis can't change them. This makes Praxis go online.", (s) =>
+      s.addButton((b) => b.setButtonText("Add calendar").onClick(() => edit())));
+    for (const feed of calendars?.feeds ?? []) {
+      c.add(feed.name, calendars.status(feed.id), (s) => {
+        s.settingEl.addClass("praxis-feed-setting");
+        s.settingEl.style.setProperty("--praxis-event-colour", colourValue(feed.colour) ?? "var(--text-muted)");
+        s.nameEl.prepend(createSpan({ cls: "praxis-feed-dot" }));
+        s.addButton((b) => b.setButtonText("Edit").onClick(() => edit(feed)));
+        s.addButton((b) => b.setButtonText("Remove").onClick(() => void remove(feed)));
+      });
+    }
   }
 
   private projects(c: Items): void {

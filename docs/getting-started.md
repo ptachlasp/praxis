@@ -74,7 +74,7 @@ Buy a tent sat 11am +Camping
 
 Press **Enter** to pick the project, then **Enter** again to add the task.
 
-Look at your project note again: the new task is already in the list. Praxis saved it in Saturday's daily note, which it made for you.
+Look at your project note again: the new task is already in the list. Praxis saved it in that note too, under *Plan*. A task with no project goes in the daily note for its day.
 
 ![A Quick Task typed in its window, which then appears in the project's list](images/start-6.gif)
 

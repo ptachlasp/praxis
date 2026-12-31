@@ -143,22 +143,20 @@ export const AGENDA_WIDE = 1000;
 /**
  * Which of the desktop agenda's side columns show (0.7.12). Each pill's choice (true or false) holds
  * at any width; before one is made (null) a column shows when the pane is at least 1000px wide.
- * An open filter brings the right-hand column with it, since the filter panel lives there.
  */
 export function agendaColumns(
   width: number,
   picker: boolean | null,
   side: boolean | null,
-  filterOpen = false,
   narrow: { picker: boolean; side: boolean } = { picker: false, side: false },
-): { picker: boolean; side: boolean; column: boolean; stacked: boolean } {
+): { picker: boolean; side: boolean; stacked: boolean } {
   // Narrow panes (0.8.3): one centred column, with the date picker and the overdue column stacked
   // above the days when their pills ask for them. Narrow keeps its own choices, off by default.
-  if (width > 0 && width < AGENDA_NARROW) return { picker: narrow.picker, side: narrow.side, column: narrow.side || filterOpen, stacked: true };
+  if (width > 0 && width < AGENDA_NARROW) return { picker: narrow.picker, side: narrow.side, stacked: true };
   const wide = width >= AGENDA_WIDE;
   const showPicker = picker ?? wide;
   const showSide = side ?? wide;
-  return { picker: showPicker, side: showSide, column: showSide || filterOpen, stacked: false };
+  return { picker: showPicker, side: showSide, stacked: false };
 }
 
 /** Below this pane width the agenda is one column (0.8.3). */

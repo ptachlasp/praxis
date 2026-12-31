@@ -35,11 +35,14 @@ import {
   TimelineRow,
   TimelineScale,
 } from "../timeline/model";
-import { FilterBar } from "./filterBar";
+import { FilterPopover } from "./filterPopover";
 import { projectMark, projectStamp } from "./iconPicker";
 import { showTaskMenu } from "./taskMenu";
 import { onMiddleClick, openAt, openProjectNote, projectColour, renderErrors } from "./render";
 import type PraxisPlugin from "../main";
+
+/** How long "View on timeline" highlights a task: two rounds of 1.6 s, as in styles.css. */
+const FLASH_MS = 3200;
 
 export const VIEW_TIMELINE = "praxis-timeline";
 
@@ -124,8 +127,10 @@ export class TimelineView extends ItemView {
   private forceLoose = false;
   /** Bars to highlight after the next drawing. */
   private flashKeys: string[] = [];
+  /** When the highlight is over: a tab just opened is drawn more than once, which would end it early. */
+  private flashEnd = 0;
   private toolbarEl!: HTMLElement;
-  private filterWrap!: HTMLElement;
+  private filter!: FilterPopover;
   private zoomEl!: HTMLElement;
   private bodyEl!: HTMLElement;
   private range!: TimelineRange;
@@ -210,9 +215,7 @@ export class TimelineView extends ItemView {
     root.empty();
     root.addClass("praxis-view", "praxis-timeline");
     this.toolbarEl = root.createDiv({ cls: "praxis-toolbar praxis-tl-toolbar" });
-    this.filterWrap = root.createDiv({ cls: "praxis-cal-filter" });
-    new FilterBar(this.app, this.filterWrap, this.plugin.filterStore("timeline"), () => this.render(), "Filter, e.g. project status is not Waiting");
-    this.filterWrap.toggleClass("is-hidden", !this.query().trim());
+    this.filter = new FilterPopover(this.app, root, this.plugin.filterStore("timeline"), () => this.render(), "Filter, e.g. project status is not Waiting", () => this.renderToolbar());
     this.bodyEl = root.createDiv({ cls: "praxis-tl-body" });
     this.bodyEl.addEventListener("scroll", () => {
       // A hidden tab (or one just shown again) has lost its scroll position; keep the remembered one.
@@ -298,6 +301,7 @@ export class TimelineView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.filter?.destroy();
     this.resizeObserver?.disconnect();
     this.stopAutoScroll();
     this.rowDrag?.tip?.remove();
@@ -330,6 +334,8 @@ export class TimelineView extends ItemView {
         barButton(nav, null, "Today", "Go to today", () => this.go(todayISO()));
         if (!Platform.isPhone) barButton(nav, "chevron-right", null, "Later", () => this.page(1));
         this.navTitleEl = nav.createDiv({ cls: "praxis-cal-title" });
+        // The title is written after the toolbar has been fitted, so it's fitted to a sample, as in the calendar.
+        this.navTitleEl.dataset.fit = `21–27 September ${todayISO().slice(0, 4)}`;
       },
       scales: presets.map(([s, label, width, page]) => ({
         label,
@@ -348,22 +354,20 @@ export class TimelineView extends ItemView {
         });
         if (settings.timelineShowDone) done.addClass("is-active");
         barButton(right, "search", null, "Search tasks", () => this.plugin.searchTasks()).addClass("praxis-search-button");
-        const filter = barButton(right, "filter", null, "Filter: statuses, projects and tasks", () => {
-          this.filterWrap.toggleClass("is-hidden", !this.filterWrap.hasClass("is-hidden"));
-          this.renderToolbar();
-        });
-        const open = !this.filterWrap.hasClass("is-hidden");
-        filter.setAttr("aria-expanded", String(open));
-        // Lit while open, and while closed if a filter or a hidden project is leaving something out.
-        if (open || this.query().trim() || (!settings.timelineLoose && this.hasLoose()) || settings.timelineHidden.some((path) => this.plugin.index.model.projects.has(path))) filter.addClass("is-active");
+        const filter = barButton(right, "filter", null, "Filter: statuses, projects and tasks", () => this.filter.toggle());
+        // Lit when a filter or a hidden project is leaving something out.
+        this.filter.drawButton(filter, !!this.query().trim() || (!settings.timelineLoose && this.hasLoose()) || settings.timelineHidden.some((path) => this.plugin.index.model.projects.has(path)));
       },
     });
 
-    // The rest opens with the filter button.
-    if (this.filterWrap.hasClass("is-hidden")) return this.updateTitle();
+    // The rest is in the filter box.
+    const extra = this.filter.extra;
+    const pickerTop = extra.querySelector(".praxis-tl-picker")?.scrollTop ?? 0;
+    extra.empty();
+    if (!this.filter.isOpen) return this.updateTitle();
 
     // Which project statuses to show, in your order.
-    const row = bar.createDiv({ cls: "praxis-tl-statuses" });
+    const row = extra.createDiv({ cls: "praxis-tl-statuses" });
     row.createSpan({ cls: "praxis-tl-statuses-label", text: "Show" });
     for (const st of statuses) {
       const on = settings.timelineStatuses.includes(st.id);
@@ -404,7 +408,7 @@ export class TimelineView extends ItemView {
       this.renderToolbar();
     });
     if (this.pickerOpen) {
-      const panel = bar.createDiv({ cls: "praxis-tl-picker" });
+      const panel = extra.createDiv({ cls: "praxis-tl-picker" });
       for (const p of this.sortedProjects([...this.plugin.index.model.projects.values()])) {
         const item = panel.createEl("label", { cls: "praxis-tl-pick-item" });
         const colour = projectColour(p);
@@ -426,6 +430,7 @@ export class TimelineView extends ItemView {
         void this.plugin.saveSettings();
         this.render();
       });
+      panel.scrollTop = pickerTop;
     }
     this.updateTitle();
   }
@@ -623,7 +628,7 @@ export class TimelineView extends ItemView {
     const model = host.model;
     const ctx = { today: host.today, model };
     const query = parseQuery(this.query(), ctx);
-    renderErrors(body, query);
+    renderErrors(this.filter.problemsIn(body), query);
     const filtering = query.filters.length > 0;
     const filter = filtering ? (t: IndexedTask) => query.filters.every((f) => f.test(t)) : undefined;
 
@@ -731,7 +736,7 @@ export class TimelineView extends ItemView {
         ? "No projects yet. Add project to a note's tags property to make it a project."
         : filtering
           ? "No projects have tasks matching this filter."
-          : "Nothing to show. Choose statuses or projects above.";
+          : "Nothing to show. Choose statuses or projects with the filter button.";
       rowsEl.createDiv({ cls: "praxis-empty praxis-tl-message", text: msg });
     }
 
@@ -752,17 +757,19 @@ export class TimelineView extends ItemView {
     } else body.scrollLeft = this.scrollLeft;
     if (body.clientWidth > 0) this.scrollLeft = body.scrollLeft;
     body.scrollTop = this.scrollTop;
+    if (this.flashEnd && Date.now() > this.flashEnd) this.flashKeys = [];
     if (this.flashKeys.length) {
       const found = this.flashKeys.flatMap((k) => Array.from(body.querySelectorAll<HTMLElement>(`.praxis-tl-bar[data-key="${CSS.escape(k)}"]`)));
       for (const el of found) el.addClass("is-flash");
       const first = found[0];
-      if (first) {
+      // Brought into view once; after that you may have scrolled.
+      if (first && !this.flashEnd) {
         const top = first.getBoundingClientRect().top - body.getBoundingClientRect().top + body.scrollTop;
         const head = 60;
         if (top < body.scrollTop + head || top > body.scrollTop + body.clientHeight - 40) body.scrollTop = Math.max(0, top - body.clientHeight / 3);
         this.scrollTop = body.scrollTop;
       }
-      if (body.clientWidth > 0) this.flashKeys = [];
+      if (body.clientWidth > 0 && !this.flashEnd) this.flashEnd = Date.now() + FLASH_MS;
     }
     this.updateTitle();
     window.setTimeout(() => (this.growing = growing && this.growing), 0);
@@ -1117,6 +1124,7 @@ export class TimelineView extends ItemView {
       up = this.plugin.index.model.byId.get(up)?.parentId;
     }
     this.flashKeys = [task.id, `${task.id}:due`, `${task.id}:parent`];
+    this.flashEnd = 0;
     this.go(date, false, "centre");
   }
 

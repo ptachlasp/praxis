@@ -16,6 +16,7 @@ import { TitleToken, tokenJustTyped, trailingTokens } from "../nl/titleTokens";
 import { Suggestion } from "../nl/suggest";
 import { parseRemindWords, remindDefaultTime, remindLabel } from "../nl/remindWords";
 import { formatReminders, RemindableTask } from "../task/remind";
+import { keepAboveKeyboard } from "./aboveKeyboard";
 import { segmented, taskStatusTone, toneColour } from "./controls";
 import { DatePicker } from "./datePicker";
 import { firstIcon } from "./viewBar";
@@ -103,7 +104,10 @@ export class TaskEditorModal extends Modal {
     super(app);
   }
 
+  private stopKeyboard?: () => void;
+
   onOpen(): void {
+    this.stopKeyboard = keepAboveKeyboard(this, this.contentEl);
     const t = this.task;
     this.modalEl?.addClass?.("praxis-task-editor-modal");
     this.contentEl.addClass("praxis-modal", "praxis-task-editor");
@@ -936,6 +940,7 @@ export class TaskEditorModal extends Modal {
   }
 
   onClose(): void {
+    this.stopKeyboard?.();
     this.picker?.close();
     for (const a of this.assists) a.destroy();
     this.contentEl.empty();

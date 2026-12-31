@@ -1,9 +1,10 @@
 {
   "id": "praxis",
   "name": "Praxis",
-  "version": "0.9.4",
+  "version": "0.9.5",
   "minAppVersion": "1.13.0",
   "description": "Plain-text tasks and projects with a calendar and a project timeline.",
   "author": "ptachlasp",
+  "fundingUrl": "https://ko-fi.com/ptachlasp",
   "isDesktopOnly": false
 }

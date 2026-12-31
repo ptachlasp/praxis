@@ -1,7 +1,8 @@
 import { remindDefaultTime, remindLabel } from "../nl/remindWords";
 import { App, Modal, Platform, setIcon } from "obsidian";
 import { displayName } from "../model/build";
-import { Model } from "../model/types";
+import { projectOfLine, TasksGoTo, TaskTarget } from "../model/taskTarget";
+import { Model, Project } from "../model/types";
 import { applyQuickFields, isMarker, PRIORITY_NAME, QUICK_FIELDS, QUICK_LABELS, QuickField, QuickOverrides, readQuickField, readShorts, removeWords, takeFromLine } from "../nl/quickFields";
 import { describeLength, describeSchedule, quickAddSteps, quickAddTask, QuickParseOptions, QuickSteps, unreadSettings } from "../nl/suggest";
 import { parseWhenRepeat, parseWhen } from "../nl/when";
@@ -9,6 +10,7 @@ import { humanDate, showTime } from "../task/datetime";
 import { formatTaskLine, NewTask } from "../task/format";
 import { noteLines } from "../task/note";
 import { Schedule } from "../task/types";
+import { keepAboveKeyboard } from "./aboveKeyboard";
 import { segmented } from "./controls";
 import { DatePicker } from "./datePicker";
 import { FieldAssist } from "./fieldAssist";
@@ -52,9 +54,17 @@ const PLACEHOLDER: Record<QuickField, string> = {
 /** Fields with a day (and time) picker. */
 const PICKS: Partial<Record<QuickField, "datetime">> = { when: "datetime", deadline: "datetime", remind: "datetime" };
 
+/** The notes a task can go into (0.9.5). */
+export interface QuickTargets {
+  /** For a day and the task's project; the usual one first. */
+  list(isoDate: string, project?: Project): TaskTarget[];
+  /** Opens the menu under "Goes into". */
+  choose(button: HTMLElement, targets: TaskTarget[], current: TaskTarget, pick: (kind: TasksGoTo) => void): void;
+}
+
 /**
  * One line, typed in plain language, becomes a task in the right daily note:
- * the note for its date, or today's if it has none. An optional note goes on an
+ * its project's note, else the note for its date, or today's if it has none (0.9.5; a setting changes it). An optional note goes on an
  * indented `note:` line under it.
  *
  * 0.8.14: each detail under the box can be edited (click it), cleared (×) or added (+ When…).
@@ -68,7 +78,10 @@ export class QuickAddModal extends Modal {
   private addBar!: HTMLElement;
   private raw!: HTMLElement;
   private target!: HTMLElement;
-  private input!: HTMLInputElement;
+  private input!: HTMLTextAreaElement;
+  /** The kind of note picked for this task from the menu; undefined for the usual one (0.9.5). */
+  private goesInto?: TasksGoTo;
+  private stopKeyboard?: () => void;
   private assist?: FieldAssist;
   /** Fields set ("words") or cleared ("") by hand (0.8.14). */
   private overrides: QuickOverrides = {};
@@ -92,11 +105,13 @@ export class QuickAddModal extends Modal {
     private linkDates: boolean,
     private notePathFor: (isoDate: string) => string,
     /** The task line, with its note lines under it when there's a note. */
-    private onAdd: (text: string, isoDate: string) => Promise<void>,
+    private onAdd: (text: string, isoDate: string, target?: TaskTarget) => Promise<void>,
     /** A date and time chosen on the calendar, used unless the text gives its own. */
     private preset?: Schedule,
     /** Text to start with (from the obsidian://praxis-add link). */
     private initialText?: string,
+    /** The notes to choose from; without it, the task goes where notePathFor says. */
+    private targets?: QuickTargets,
   ) {
     super(app);
   }
@@ -112,12 +127,18 @@ export class QuickAddModal extends Modal {
 
     const box = this.contentEl.createDiv({ cls: "praxis-quick-box" });
     setIcon(box.createSpan({ cls: "praxis-quick-icon" }), "plus-circle");
-    const input = box.createEl("input", {
-      type: "text",
+    // 0.9.5: a box that wraps and grows, so a long line stays in view.
+    const input = box.createEl("textarea", {
       cls: "praxis-quick-input",
-      attr: { placeholder: "e.g. Email the team +Survey fri 10am {mon} p1", spellcheck: "false", "aria-label": "Task" },
+      attr: { rows: "1", placeholder: "e.g. Email the team +Survey fri 10am {mon} p1", spellcheck: "false", "aria-label": "Task" },
     });
     this.input = input;
+    // Before the assist's own listener: its reminder hint reads the task from this line.
+    input.addEventListener("input", () => {
+      // A task is one line: pasted line breaks become spaces.
+      if (/\n/.test(input.value)) input.value = input.value.replace(/\s*\n\s*/g, " ");
+      this.value = input.value;
+    });
     // 0.7.11: the same date hint and + list as in a note.
     this.assist = new FieldAssist(input, box, box, {
       today: () => this.today,
@@ -141,10 +162,7 @@ export class QuickAddModal extends Modal {
       input.value = this.initialText;
       this.value = this.initialText;
     }
-    input.addEventListener("input", () => {
-      this.value = input.value;
-      this.render();
-    });
+    input.addEventListener("input", () => this.render());
     input.addEventListener("keydown", (e) => {
       if (e.key === "Enter" && !e.isComposing) {
         e.preventDefault();
@@ -191,7 +209,45 @@ export class QuickAddModal extends Modal {
     add.addEventListener("click", () => void this.submit());
 
     this.render();
-    window.setTimeout(() => input.focus(), 0);
+    this.stopKeyboard = keepAboveKeyboard(this, this.contentEl);
+    window.setTimeout(() => {
+      input.focus();
+      this.fitInput();
+    }, 0);
+  }
+
+  /** The line's box is as tall as its text. */
+  private fitInput(): void {
+    const el = this.input;
+    el.style.removeProperty("height");
+    if (el.scrollHeight > el.clientHeight) el.style.height = `${el.scrollHeight}px`;
+  }
+
+  /** The note the task goes into, and the others it could. */
+  private targetOf(task: NewTask | undefined, date: string): { all: TaskTarget[]; now?: TaskTarget } {
+    const project = task ? projectOfLine(formatTaskLine(task), this.model.byShort) : undefined;
+    const all = this.targets?.list(date, project) ?? [];
+    return { all, now: all.find((t) => t.kind === this.goesInto) ?? all[0] };
+  }
+
+  private drawTarget(task: NewTask | undefined, date: string): void {
+    const { all, now } = this.targetOf(task, date);
+    this.target.empty();
+    this.target.appendText("Goes into ");
+    if (!now || all.length < 2) {
+      this.target.createEl("b", { text: now?.name ?? this.notePathFor(date).replace(/\.md$/, "") });
+      return;
+    }
+    const b = this.target.createEl("button", { cls: "praxis-quick-target-button", attr: { type: "button", "aria-haspopup": "menu", "aria-label": `Goes into ${now.name}. Choose another note` } });
+    b.createSpan({ text: now.name });
+    setIcon(b.createSpan({ cls: "praxis-quick-target-caret" }), "chevron-down");
+    b.addEventListener("click", () =>
+      this.targets?.choose(b, all, now, (kind) => {
+        this.goesInto = kind;
+        this.render();
+        this.input.focus();
+      }),
+    );
   }
 
   private parseOptions(): QuickParseOptions {
@@ -263,9 +319,8 @@ export class QuickAddModal extends Modal {
   private render(): void {
     const task = this.parsed();
     const date = task?.scheduled?.date ?? (this.overrides.when === undefined ? this.preset?.date : undefined) ?? this.today;
-    this.target.empty();
-    this.target.appendText("Goes into ");
-    this.target.createEl("b", { text: this.notePathFor(date).replace(/\.md$/, "") });
+    this.drawTarget(task, date);
+    this.fitInput();
 
     this.raw.empty();
     this.raw.toggleClass("is-empty", !task);
@@ -627,7 +682,8 @@ export class QuickAddModal extends Modal {
       return;
     }
     this.forceClose();
-    await this.onAdd(this.text(task), task.scheduled?.date ?? this.today);
+    const date = task.scheduled?.date ?? this.today;
+    await this.onAdd(this.text(task), date, this.targetOf(task, date).now);
   }
 
   private forceClose(): void {
@@ -659,6 +715,7 @@ export class QuickAddModal extends Modal {
   }
 
   onClose(): void {
+    this.stopKeyboard?.();
     this.assist?.destroy();
     this.editAssist?.destroy();
     this.contentEl.empty();
